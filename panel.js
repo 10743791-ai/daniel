@@ -378,6 +378,53 @@ async function validateApi() {
   }
 }
 
+async function testGeneration() {
+  if (!getKey()) {
+    $("settings").open = true;
+    setStatus("Pega primero tu clave API de Google AI Studio.");
+    return;
+  }
+  if (!state.model) {
+    setStatus("Carga y selecciona primero un modelo Gemini.");
+    return;
+  }
+  const button = $("testGeneration");
+  button.disabled = true;
+  setStatus("Probando una generación real con Gemini...");
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  try {
+    const result = await apiRequest(
+      "models/" + encodeURIComponent(state.model) + ":generateContent",
+      {
+        method: "POST",
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Responde solamente: conexión correcta." }] }],
+          generationConfig: { maxOutputTokens: 32 }
+        })
+      }
+    );
+    const text = (result.candidates?.[0]?.content?.parts || [])
+      .map((part) => part.text || "").join(" ").trim();
+    if (!text) {
+      const reason = result.promptFeedback?.blockReason ||
+        result.candidates?.[0]?.finishReason || "respuesta vacía";
+      throw new Error("Gemini no devolvió texto (" + reason + ").");
+    }
+    setStatus("Prueba real correcta. Gemini respondió: " + text.slice(0, 160));
+  } catch (error) {
+    if (error.name === "AbortError") {
+      setStatus("La prueba tardó más de 30 segundos. Comprueba conexión y cuota.");
+    } else {
+      setStatus("La prueba real falló: " + error.message);
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    button.disabled = false;
+  }
+}
+
 function buildContents(messages, newQuestion, mediaParts = [], replaceLast = false) {
   const history = replaceLast ? messages.slice(0, -2) : messages;
   const completeHistory = history.slice(-40);
@@ -1027,6 +1074,7 @@ $("toggleKey").addEventListener("click", () => {
 });
 $("loadModels").addEventListener("click", loadModels);
 $("testApi").addEventListener("click", validateApi);
+$("testGeneration").addEventListener("click", testGeneration);
 $("model").addEventListener("change", () => {
   state.model = $("model").value;
   saveState(true);
