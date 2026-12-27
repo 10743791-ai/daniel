@@ -1,41 +1,826 @@
-const $=id=>document.getElementById(id);
-const state={chats:[],activeId:null,comparisons:[],model:"",language:"es",systemPrompt:"",maxTokens:2048,controller:null,busy:false};
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const active=()=>state.chats.find(c=>c.id===state.activeId);
-const status=t=>$("status").textContent=t;
-const key=()=>$("apiKey").value.trim();
-function title(t){t=(t||"").replace(/\s+/g," ").trim();return t.length>38?t.slice(0,35)+"...":(t||"Nuevo chat");}
-function persist(){chrome.storage.local.set({iaChats:state.chats,iaActive:state.activeId,iaComparisons:state.comparisons,iaModel:state.model,iaLanguage:state.language,iaSystemPrompt:state.systemPrompt,iaMaxTokens:state.maxTokens});}
-function newChat(){const c={id:uid(),title:"Nuevo chat",updated:Date.now(),messages:[]};state.chats.unshift(c);state.activeId=c.id;persist();render();status("Nuevo chat listo.");}
-function renderSessions(){const q=$("searchChats").value.trim().toLowerCase(),sel=$("sessions");sel.replaceChildren();const list=state.chats.filter(c=>!q||c.title.toLowerCase().includes(q)||c.messages.some(m=>m.text.toLowerCase().includes(q)));list.forEach(c=>sel.add(new Option(c.title,c.id)));sel.disabled=!list.length;if(list.length){if(!list.some(c=>c.id===state.activeId))state.activeId=list[0].id;sel.value=state.activeId;}}
-function pair(){const m=active()?.messages||[];for(let i=m.length-1;i>0;i--)if(m[i].role==="assistant"&&m[i-1].role==="user")return{question:m[i-1].text,answer:m[i].text};return null;}
-async function copyText(t){try{await navigator.clipboard.writeText(t);status("Texto copiado.");}catch{status("No se pudo copiar automáticamente; selecciona el texto.");}}
-function renderCompare(){const p=pair();$("question").textContent=p?"Pregunta: "+p.question:"Envía una pregunta a Gemini para empezar.";$("copyQuestion").disabled=!p;$("copyGemini").disabled=!p;$("saveComparison").disabled=!p||!$("chatgptAnswer").value.trim();const box=$("comparisons");box.replaceChildren();state.comparisons.filter(c=>c.chatId===state.activeId).slice().reverse().forEach(c=>{const d=document.createElement("details");d.className="saved";const s=document.createElement("summary");s.textContent="Comparación · "+new Date(c.date).toLocaleString();const q=document.createElement("p");q.textContent="Pregunta: "+c.question;const a=document.createElement("p");a.textContent="CHATGPT:\n"+c.chatgpt;const b=document.createElement("p");b.textContent="GEMINI:\n"+c.gemini;const del=document.createElement("button");del.className="danger small";del.textContent="Eliminar comparación";del.onclick=()=>{state.comparisons=state.comparisons.filter(x=>x.id!==c.id);persist();renderCompare();};d.append(s,q,a,b,del);box.append(d);});}
-function renderMessages(){const box=$("messages");box.replaceChildren();const c=active();if(!c||!c.messages.length){const e=document.createElement("div");e.className="empty";e.innerHTML="<b>✦</b><strong>¿Qué quieres resolver?</strong><p>Escribe una pregunta para Gemini.</p>";box.append(e);}else c.messages.forEach(m=>{const b=document.createElement("div");b.className="bubble "+(m.role==="user"?"user":"assistant");const r=document.createElement("span");r.className="role";r.textContent=m.role==="user"?"TÚ":"GEMINI";const t=document.createElement("div");t.textContent=m.text;b.append(r,t);const actions=document.createElement("div");actions.className="bubble-actions";const copy=document.createElement("button");copy.textContent="Copiar";copy.onclick=()=>copyText(m.text);actions.append(copy);if(m.role==="assistant"){const retry=document.createElement("button");retry.textContent="Regenerar";retry.onclick=regenerate;actions.append(retry);}b.append(actions);box.append(b);});box.scrollTop=box.scrollHeight;$("chatTitle").textContent=c?.title||"Nuevo chat";$("chatMeta").textContent=c?Math.floor(c.messages.length/2)+" turnos guardados":"";renderCompare();}
-function render(){renderSessions();renderMessages();}
-async function api(path,options={}){const res=await fetch("https://generativelanguage.googleapis.com/v1beta/"+path,{...options,headers:{...(options.headers||{}),"x-goog-api-key":key(),"Content-Type":"application/json"}});let data={};try{data=await res.json();}catch{}if(!res.ok)throw new Error(data?.error?.message||"Error HTTP "+res.status);return data;}
-async function loadModels(){if(!key()){status("Pega y guarda primero tu clave API.");$("settings").open=true;return;}$("loadModels").disabled=true;status("Buscando modelos disponibles...");try{const data=await api("models?pageSize=100"),models=(data.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent"));models.sort((a,b)=>(/flash/i.test(a.name)?0:1)-(/flash/i.test(b.name)?0:1));if(!models.length)throw new Error("No hay modelos compatibles con generateContent.");const sel=$("model");sel.replaceChildren();models.forEach(m=>sel.add(new Option(m.displayName||m.name,m.name.replace(/^models\//,""))));if(!models.some(m=>m.name.replace(/^models\//,"")===state.model))state.model=models[0].name.replace(/^models\//,"");sel.value=state.model;sel.disabled=false;persist();status(models.length+" modelos encontrados.");}catch(e){status("Error al cargar modelos: "+e.message);}finally{$("loadModels").disabled=false;}}
-async function send(text=null){const question=(text??$("prompt").value).trim(),c=active();if(!question||state.busy)return;if(!key()){status("Configura tu clave API.");$("settings").open=true;return;}if(!state.model){status("Carga y selecciona un modelo.");$("settings").open=true;return;}state.busy=true;$("send").disabled=true;$("stop").disabled=false;$("prompt").disabled=true;status("Gemini está respondiendo...");const wait=document.createElement("div");wait.className="bubble assistant";wait.textContent="Gemini está escribiendo...";$("messages").append(wait);const controller=new AbortController();state.controller=controller;try{const contents=c.messages.slice(-32).map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.text}]}));contents.push({role:"user",parts:[{text:question}]});const instructions=[];if(state.language==="es")instructions.push("Responde en español claro.");if(state.language==="en")instructions.push("Respond in clear English.");if(state.systemPrompt)instructions.push(state.systemPrompt);const body={contents,generationConfig:{maxOutputTokens:state.maxTokens}};if(instructions.length)body.systemInstruction={parts:[{text:instructions.join("\n\n")}]};const data=await api("models/"+encodeURIComponent(state.model)+":generateContent",{method:"POST",body:JSON.stringify(body),signal:controller.signal});const answer=(data.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("\n").trim();if(!answer)throw new Error("Gemini no devolvió texto.");c.messages.push({role:"user",text:question},{role:"assistant",text:answer});c.updated=Date.now();if(c.messages.length===2)c.title=title(question);$("prompt").value="";persist();render();status("Respuesta recibida de "+state.model+".");}catch(e){status(e.name==="AbortError"?"Consulta detenida.":"Error: "+e.message+" La pregunta sigue en el cuadro para reintentar.");}finally{wait.remove();state.busy=false;state.controller=null;$("send").disabled=false;$("stop").disabled=true;$("prompt").disabled=false;renderMessages();}}
-function regenerate(){const c=active();if(!c||c.messages.length<2||state.busy)return;const q=c.messages[c.messages.length-2];if(q.role!=="user")return;const text=q.text;c.messages.splice(-2,2);persist();renderMessages();send(text);}
-function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-function exportChat(){const c=active();if(!c)return;const text=["# "+c.title,"",...c.messages.map(m=>(m.role==="user"?"## Tú":"## Gemini")+"\n\n"+m.text)].join("\n\n");download("ia-doble-chat.md",text,"text/markdown");}
-function backup(){download("ia-doble-backup.json",JSON.stringify({chats:state.chats,comparisons:state.comparisons,settings:{model:state.model,language:state.language,systemPrompt:state.systemPrompt,maxTokens:state.maxTokens}},null,2),"application/json");}
-async function importBackup(file){try{const d=JSON.parse(await file.text());if(!Array.isArray(d.chats))throw new Error("Formato inválido.");state.chats=d.chats.filter(c=>c&&Array.isArray(c.messages));state.comparisons=Array.isArray(d.comparisons)?d.comparisons:[];state.activeId=state.chats[0]?.id||null;Object.assign(state,d.settings||{});$("model").value=state.model;$("language").value=state.language;$("systemPrompt").value=state.systemPrompt;$("maxTokens").value=String(state.maxTokens);persist();render();status("Copia importada.");}catch(e){status("No se pudo importar: "+e.message);}}
-$("openChatGPT").onclick=()=>chrome.tabs.create({url:"https://chatgpt.com/"});$("newChat").onclick=newChat;
-$("renameChat").onclick=()=>{const c=active();if(!c)return;const n=prompt("Nombre del chat:",c.title);if(n?.trim()){c.title=title(n);persist();render();}};
-$("deleteChat").onclick=()=>{const c=active();if(!c||!confirm("¿Eliminar este chat?"))return;state.chats=state.chats.filter(x=>x.id!==c.id);state.comparisons=state.comparisons.filter(x=>x.chatId!==c.id);state.activeId=state.chats[0]?.id||null;if(!state.activeId)newChat();else{persist();render();}};
-$("clearChat").onclick=()=>{const c=active();if(c&&confirm("¿Vaciar este chat?")){c.messages=[];persist();render();}};
-$("sessions").onchange=()=>{state.activeId=$("sessions").value;persist();renderMessages();$("chatgptAnswer").value="";};$("searchChats").oninput=renderSessions;
-$("saveKey").onclick=()=>{if(!key())return status("Pega una clave API.");chrome.storage.local.set({geminiApiKey:key()},()=>status("Clave guardada en Edge."));};
-$("forgetKey").onclick=()=>{if(confirm("¿Borrar la clave?")){$("apiKey").value="";chrome.storage.local.remove("geminiApiKey");status("Clave borrada.");}};
-$("toggleKey").onclick=()=>{$("apiKey").type=$("apiKey").type==="password"?"text":"password";$("toggleKey").textContent=$("apiKey").type==="password"?"Ver":"Ocultar";};
-$("loadModels").onclick=loadModels;$("testApi").onclick=loadModels;$("model").onchange=()=>{state.model=$("model").value;persist();};
-$("language").onchange=()=>{state.language=$("language").value;persist();};$("systemPrompt").onchange=()=>{state.systemPrompt=$("systemPrompt").value;persist();};$("maxTokens").onchange=()=>{state.maxTokens=Number($("maxTokens").value);persist();};
-$("send").onclick=()=>send();$("prompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}};$("stop").onclick=()=>state.controller?.abort();
-document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{$("prompt").value=b.dataset.prompt;$("prompt").focus();});
-$("copyQuestion").onclick=async()=>{const p=pair();if(p){await copyText(p.question);chrome.tabs.create({url:"https://chatgpt.com/"});}};$("copyGemini").onclick=()=>{const p=pair();if(p)copyText(p.answer);};
-$("chatgptAnswer").oninput=()=>{$("saveComparison").disabled=!pair()||!$("chatgptAnswer").value.trim();};$("clearComparison").onclick=()=>{$("chatgptAnswer").value="";$("saveComparison").disabled=true;};
-$("saveComparison").onclick=()=>{const p=pair(),answer=$("chatgptAnswer").value.trim();if(!p||!answer)return;state.comparisons.push({id:uid(),chatId:state.activeId,question:p.question,gemini:p.answer,chatgpt:answer,date:Date.now()});persist();$("chatgptAnswer").value="";$("compareStatus").textContent="Comparación guardada.";renderCompare();};
-$("exportChat").onclick=exportChat;$("backup").onclick=backup;$("import").onclick=()=>$("importFile").click();$("importFile").onchange=()=>importBackup($("importFile").files[0]);
-$("deleteAll").onclick=()=>{if(confirm("¿Borrar todos los chats y comparaciones?")){state.chats=[];state.comparisons=[];state.activeId=null;newChat();}};
-chrome.storage.local.get(["iaChats","iaActive","iaComparisons","iaModel","iaLanguage","iaSystemPrompt","iaMaxTokens","geminiApiKey"],d=>{if(d.geminiApiKey)$("apiKey").value=d.geminiApiKey;state.chats=Array.isArray(d.iaChats)?d.iaChats:[];state.activeId=d.iaActive||null;state.comparisons=Array.isArray(d.iaComparisons)?d.iaComparisons:[];state.model=d.iaModel||"";state.language=d.iaLanguage||"es";state.systemPrompt=d.iaSystemPrompt||"";state.maxTokens=Number(d.iaMaxTokens)||2048;$("language").value=state.language;$("systemPrompt").value=state.systemPrompt;$("maxTokens").value=String(state.maxTokens);if(!state.chats.some(c=>c.id===state.activeId))state.activeId=state.chats[0]?.id||null;if(!state.chats.length)newChat();else render();if(state.model){$("model").add(new Option(state.model,state.model));$("model").value=state.model;$("model").disabled=false;}if(!d.geminiApiKey)status("Añade tu clave API de Google AI Studio para empezar.");});
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const STORAGE_KEYS = [
+  "iaChats", "iaActive", "iaComparisons", "iaModel", "iaLanguage",
+  "iaSystemPrompt", "iaMaxTokens", "geminiApiKey", "geminiHistory"
+];
+const LIMITS = { chats: 250, turnsPerChat: 150, messageChars: 50000, backupBytes: 5 * 1024 * 1024 };
+
+const state = {
+  chats: [], activeId: null, comparisons: [], model: "", language: "es",
+  systemPrompt: "", maxTokens: 2048, controller: null, busy: false
+};
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const activeChat = () => state.chats.find((chat) => chat.id === state.activeId) || null;
+const getKey = () => $("apiKey").value.trim();
+
+function setStatus(message) {
+  $("status").textContent = message;
+}
+
+function makeTitle(value) {
+  const clean = String(value || "").replace(/\s+/g, " ").trim();
+  return clean.length > 42 ? clean.slice(0, 39) + "..." : (clean || "Nuevo chat");
+}
+
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  const result = [];
+  const source = messages.slice(-LIMITS.turnsPerChat * 2);
+  for (let i = 0; i < source.length - 1; i++) {
+    const user = source[i];
+    const assistant = source[i + 1];
+    if (
+      user && assistant &&
+      user.role === "user" && assistant.role === "assistant" &&
+      typeof user.text === "string" && typeof assistant.text === "string"
+    ) {
+      result.push(
+        { role: "user", text: user.text.slice(0, LIMITS.messageChars) },
+        { role: "assistant", text: assistant.text.slice(0, LIMITS.messageChars) }
+      );
+      i += 1;
+    }
+  }
+  return result;
+}
+
+function normalizeChat(chat) {
+  if (!chat || typeof chat !== "object" || typeof chat.id !== "string") return null;
+  return {
+    id: chat.id.slice(0, 100),
+    title: makeTitle(chat.title),
+    created: Number.isFinite(chat.created) ? chat.created : Date.now(),
+    updated: Number.isFinite(chat.updated) ? chat.updated : Date.now(),
+    messages: normalizeMessages(chat.messages)
+  };
+}
+
+function saveState(showErrors = false) {
+  const data = {
+    iaChats: state.chats.slice(0, LIMITS.chats),
+    iaActive: state.activeId,
+    iaComparisons: state.comparisons.slice(-1000),
+    iaModel: state.model,
+    iaLanguage: state.language,
+    iaSystemPrompt: state.systemPrompt,
+    iaMaxTokens: state.maxTokens
+  };
+
+  chrome.storage.local.set(data, () => {
+    const error = chrome.runtime.lastError;
+    if (error && showErrors) {
+      setStatus("No se pudo guardar el historial: " + error.message);
+    }
+  });
+}
+
+function createChat() {
+  const chat = {
+    id: uid(), title: "Nuevo chat", created: Date.now(),
+    updated: Date.now(), messages: []
+  };
+  state.chats.unshift(chat);
+  state.chats = state.chats.slice(0, LIMITS.chats);
+  state.activeId = chat.id;
+  $("chatgptAnswer").value = "";
+  saveState();
+  renderAll();
+  setStatus("Nueva conversación lista.");
+}
+
+function renderSessions() {
+  const query = $("searchChats").value.trim().toLowerCase();
+  const select = $("sessions");
+  const matching = state.chats.filter((chat) =>
+    chat.title.toLowerCase().includes(query) ||
+    chat.messages.some((message) => message.text.toLowerCase().includes(query))
+  );
+
+  select.replaceChildren();
+  for (const chat of matching) {
+    select.add(new Option(chat.title, chat.id));
+  }
+
+  const current = activeChat();
+  if (current && !matching.some((chat) => chat.id === current.id)) {
+    select.add(new Option(current.title + " (actual)", current.id));
+  }
+
+  if (!state.chats.length) {
+    select.add(new Option("Sin conversaciones", ""));
+    select.disabled = true;
+  } else {
+    select.disabled = false;
+    select.value = state.activeId;
+  }
+}
+
+function lastCompletedPair(chat = activeChat()) {
+  const messages = chat?.messages || [];
+  if (messages.length < 2) return null;
+  const user = messages[messages.length - 2];
+  const assistant = messages[messages.length - 1];
+  if (user.role !== "user" || assistant.role !== "assistant") return null;
+  return { question: user.text, answer: assistant.text };
+}
+
+async function copyText(value, successMessage = "Texto copiado.") {
+  try {
+    await navigator.clipboard.writeText(value);
+    setStatus(successMessage);
+  } catch {
+    setStatus("No se pudo copiar automáticamente. Selecciona el texto y cópialo manualmente.");
+  }
+}
+
+function addMessageBubble(container, message) {
+  const bubble = document.createElement("div");
+  bubble.className = "bubble " + (message.role === "user" ? "user" : "assistant");
+
+  const role = document.createElement("span");
+  role.className = "role";
+  role.textContent = message.role === "user" ? "TÚ" : "GEMINI";
+
+  const body = document.createElement("div");
+  body.textContent = message.text;
+  bubble.append(role, body);
+
+  const actions = document.createElement("div");
+  actions.className = "bubble-actions";
+
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copiar";
+  copy.addEventListener("click", () => copyText(message.text));
+  actions.append(copy);
+
+  if (message.role === "assistant") {
+    const regenerate = document.createElement("button");
+    regenerate.type = "button";
+    regenerate.textContent = "Regenerar";
+    regenerate.addEventListener("click", regenerateLastAnswer);
+    actions.append(regenerate);
+  }
+
+  bubble.append(actions);
+  container.append(bubble);
+}
+
+function renderMessages() {
+  const container = $("messages");
+  container.replaceChildren();
+  const chat = activeChat();
+
+  if (!chat || !chat.messages.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    const symbol = document.createElement("b");
+    symbol.textContent = "✦";
+    const heading = document.createElement("strong");
+    heading.textContent = "¿Qué quieres resolver?";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = "Escribe una pregunta para empezar una conversación con Gemini.";
+    empty.append(symbol, heading, paragraph);
+    container.append(empty);
+  } else {
+    chat.messages.forEach((message) => addMessageBubble(container, message));
+  }
+
+  container.scrollTop = container.scrollHeight;
+  $("chatTitle").textContent = chat?.title || "Nuevo chat";
+  $("chatMeta").textContent = chat
+    ? Math.floor(chat.messages.length / 2) + " turnos · " + new Date(chat.updated).toLocaleDateString()
+    : "";
+  renderComparisons();
+  updateComparisonControls();
+}
+
+function renderComparisons() {
+  const container = $("comparisons");
+  container.replaceChildren();
+
+  state.comparisons
+    .filter((item) => item.chatId === state.activeId)
+    .slice()
+    .reverse()
+    .forEach((item) => {
+      const details = document.createElement("details");
+      details.className = "saved";
+
+      const summary = document.createElement("summary");
+      summary.textContent = "Comparación · " + new Date(item.date).toLocaleString();
+
+      const question = document.createElement("p");
+      question.textContent = "Pregunta: " + item.question;
+
+      const chatgpt = document.createElement("p");
+      chatgpt.textContent = "CHATGPT:\n" + item.chatgpt;
+
+      const gemini = document.createElement("p");
+      gemini.textContent = "GEMINI:\n" + item.gemini;
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger small";
+      remove.textContent = "Eliminar comparación";
+      remove.addEventListener("click", () => {
+        state.comparisons = state.comparisons.filter((entry) => entry.id !== item.id);
+        saveState(true);
+        renderComparisons();
+      });
+
+      details.append(summary, question, chatgpt, gemini, remove);
+      container.append(details);
+    });
+}
+
+function updateComparisonControls() {
+  const pair = lastCompletedPair();
+  $("question").textContent = pair
+    ? "Pregunta: " + pair.question
+    : "Envía una pregunta a Gemini para empezar.";
+  $("copyQuestion").disabled = !pair;
+  $("copyGemini").disabled = !pair;
+  $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim();
+}
+
+function renderAll() {
+  renderSessions();
+  renderMessages();
+}
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/" + path, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      "x-goog-api-key": getKey(),
+      "Content-Type": "application/json"
+    }
+  });
+
+  let data = {};
+  try { data = await response.json(); } catch { /* handled below */ }
+
+  if (!response.ok) {
+    const details = data?.error?.message || ("Error HTTP " + response.status);
+    if (response.status === 400) throw new Error(details + " Revisa el modelo y el contenido.");
+    if (response.status === 401 || response.status === 403) throw new Error(details + " Comprueba la clave API y los permisos.");
+    if (response.status === 429) throw new Error(details + " Se alcanzó un límite o cuota de Google.");
+    throw new Error(details);
+  }
+  return data;
+}
+
+async function loadModels() {
+  if (!getKey()) {
+    $("settings").open = true;
+    setStatus("Pega y guarda primero tu clave API.");
+    return;
+  }
+
+  $("loadModels").disabled = true;
+  setStatus("Buscando modelos compatibles con generateContent...");
+
+  try {
+    const models = [];
+    let pageToken = "";
+
+    for (let page = 0; page < 10; page += 1) {
+      const query = pageToken
+        ? "models?pageSize=100&pageToken=" + encodeURIComponent(pageToken)
+        : "models?pageSize=100";
+      const data = await apiRequest(query);
+      models.push(...(data.models || []));
+      pageToken = data.nextPageToken || "";
+      if (!pageToken) break;
+    }
+
+    const compatible = models.filter((model) =>
+      (model.supportedGenerationMethods || []).includes("generateContent")
+    );
+
+    compatible.sort((a, b) => {
+      const score = (model) => /flash/i.test(model.name || "") ? 0 : 1;
+      return score(a) - score(b) ||
+        (a.displayName || a.name).localeCompare(b.displayName || b.name);
+    });
+
+    if (!compatible.length) {
+      throw new Error("Google no devolvió modelos compatibles con generateContent para esta clave.");
+    }
+
+    const select = $("model");
+    select.replaceChildren();
+    compatible.forEach((model) => {
+      select.add(new Option(
+        model.displayName || model.name,
+        model.name.replace(/^models\//, "")
+      ));
+    });
+
+    const found = compatible.some((model) =>
+      model.name.replace(/^models\//, "") === state.model
+    );
+    if (!found) state.model = compatible[0].name.replace(/^models\//, "");
+
+    select.value = state.model;
+    select.disabled = false;
+    saveState(true);
+    setStatus(compatible.length + " modelos compatibles encontrados. Seleccionado: " + state.model + ".");
+  } catch (error) {
+    setStatus("No se pudieron cargar los modelos: " + error.message);
+  } finally {
+    $("loadModels").disabled = false;
+  }
+}
+
+async function validateApi() {
+  await loadModels();
+  if (!$("model").disabled) {
+    setStatus("La clave permitió consultar los modelos. Aún no se ha enviado una generación de prueba.");
+  }
+}
+
+function buildContents(messages, newQuestion, replaceLast = false) {
+  const history = replaceLast ? messages.slice(0, -2) : messages;
+  const completeHistory = history.slice(-40);
+  const contents = completeHistory.map((message) => ({
+    role: message.role === "assistant" ? "model" : "user",
+    parts: [{ text: message.text }]
+  }));
+  contents.push({ role: "user", parts: [{ text: newQuestion }] });
+  return contents;
+}
+
+async function sendMessage(questionOverride = null, options = {}) {
+  const question = String(questionOverride ?? $("prompt").value).trim();
+  const chat = activeChat();
+
+  if (!question || state.busy || !chat) return;
+  if (!getKey()) {
+    $("settings").open = true;
+    setStatus("Configura primero tu clave API.");
+    return;
+  }
+  if (!state.model) {
+    $("settings").open = true;
+    setStatus("Carga y selecciona un modelo Gemini.");
+    return;
+  }
+
+  state.busy = true;
+  $("send").disabled = true;
+  $("stop").disabled = false;
+  $("prompt").disabled = true;
+  setStatus("Gemini está generando la respuesta...");
+
+  const waiting = document.createElement("div");
+  waiting.className = "bubble assistant";
+  waiting.textContent = "Gemini está escribiendo...";
+  $("messages").append(waiting);
+
+  const controller = new AbortController();
+  state.controller = controller;
+  const timeoutId = setTimeout(() => controller.abort("timeout"), 120000);
+
+  try {
+    const instructions = [];
+    if (state.language === "es") instructions.push("Responde en español claro y natural.");
+    if (state.language === "en") instructions.push("Respond in clear, natural English.");
+    if (state.systemPrompt.trim()) instructions.push(state.systemPrompt.trim());
+
+    const requestBody = {
+      contents: buildContents(chat.messages, question, options.replaceLast === true),
+      generationConfig: { maxOutputTokens: state.maxTokens }
+    };
+    if (instructions.length) {
+      requestBody.systemInstruction = { parts: [{ text: instructions.join("\n\n") }] };
+    }
+
+    const response = await apiRequest(
+      "models/" + encodeURIComponent(state.model) + ":generateContent",
+      {
+        method: "POST",
+        body: JSON.stringify(requestBody),
+        signal: controller.signal
+      }
+    );
+
+    const answer = (response.candidates?.[0]?.content?.parts || [])
+      .map((part) => part.text || "")
+      .join("\n")
+      .trim();
+
+    if (!answer) {
+      const reason = response.promptFeedback?.blockReason ||
+        response.candidates?.[0]?.finishReason || "sin detalle";
+      throw new Error("Gemini no devolvió texto (" + reason + ").");
+    }
+
+    if (options.replaceLast === true) chat.messages.splice(-2, 2);
+    chat.messages.push(
+      { role: "user", text: question },
+      { role: "assistant", text: answer }
+    );
+    chat.updated = Date.now();
+    if (chat.messages.length === 2 && chat.title === "Nuevo chat") {
+      chat.title = makeTitle(question);
+    }
+
+    if (options.clearComposer === true) $("prompt").value = "";
+    saveState(true);
+    renderAll();
+    setStatus("Respuesta recibida de " + state.model + ".");
+  } catch (error) {
+    if (error.name === "AbortError") {
+      setStatus("Consulta detenida o superó el límite de 2 minutos. No se guardó una respuesta incompleta.");
+    } else {
+      setStatus("Gemini no pudo responder: " + error.message + " La pregunta sigue en el cuadro para reintentar.");
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    waiting.remove();
+    state.busy = false;
+    state.controller = null;
+    $("send").disabled = false;
+    $("stop").disabled = true;
+    $("prompt").disabled = false;
+    renderMessages();
+  }
+}
+
+function regenerateLastAnswer() {
+  const pair = lastCompletedPair();
+  if (!pair || state.busy) return;
+  sendMessage(pair.question, { replaceLast: true });
+}
+
+function downloadFile(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+}
+
+function exportCurrentChat() {
+  const chat = activeChat();
+  if (!chat) return;
+  const lines = ["# " + chat.title, "Fecha: " + new Date(chat.updated).toLocaleString(), ""];
+  for (const message of chat.messages) {
+    lines.push(message.role === "user" ? "## Tú" : "## Gemini", "", message.text, "");
+  }
+  const comparisons = state.comparisons.filter((item) => item.chatId === chat.id);
+  for (const item of comparisons) {
+    lines.push(
+      "## Comparación", "Pregunta: " + item.question, "",
+      "### ChatGPT", item.chatgpt, "",
+      "### Gemini", item.gemini, ""
+    );
+  }
+  downloadFile("ia-doble-" + chat.id + ".md", lines.join("\n"), "text/markdown;charset=utf-8");
+  setStatus("Conversación exportada.");
+}
+
+function exportBackup() {
+  const backup = {
+    app: "IA Doble",
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    chats: state.chats,
+    comparisons: state.comparisons,
+    settings: {
+      model: state.model,
+      language: state.language,
+      systemPrompt: state.systemPrompt,
+      maxTokens: state.maxTokens
+    }
+  };
+  downloadFile(
+    "ia-doble-backup.json",
+    JSON.stringify(backup, null, 2),
+    "application/json;charset=utf-8"
+  );
+  setStatus("Copia exportada. Por seguridad, no incluye tu clave API.");
+}
+
+function validateImportedChat(chat) {
+  if (!chat || typeof chat !== "object" || typeof chat.id !== "string") return null;
+  const messages = normalizeMessages(chat.messages);
+  return {
+    id: chat.id.slice(0, 100),
+    title: makeTitle(chat.title),
+    created: Number.isFinite(chat.created) ? chat.created : Date.now(),
+    updated: Number.isFinite(chat.updated) ? chat.updated : Date.now(),
+    messages
+  };
+}
+
+async function importBackup(file) {
+  if (!file) return;
+  if (file.size > LIMITS.backupBytes) {
+    setStatus("La copia supera 5 MB. Divide el archivo antes de importarlo.");
+    $("importFile").value = "";
+    return;
+  }
+
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || !Array.isArray(data.chats) || !Array.isArray(data.comparisons)) {
+      throw new Error("El archivo no tiene el formato de copia de IA Doble.");
+    }
+
+    const importedChats = data.chats
+      .map(validateImportedChat)
+      .filter(Boolean)
+      .slice(0, LIMITS.chats);
+
+    if (!importedChats.length) {
+      throw new Error("No se encontraron conversaciones válidas.");
+    }
+
+    if (!confirm("Se importarán " + importedChats.length + " conversaciones. Se combinarán con las que ya tienes. ¿Continuar?")) {
+      return;
+    }
+
+    const chatsById = new Map(state.chats.map((chat) => [chat.id, chat]));
+    importedChats.forEach((chat) => chatsById.set(chat.id, chat));
+    state.chats = Array.from(chatsById.values())
+      .sort((a, b) => b.updated - a.updated)
+      .slice(0, LIMITS.chats);
+
+    const comparisonsById = new Map(state.comparisons.map((item) => [item.id, item]));
+    data.comparisons
+      .filter((item) =>
+        item && typeof item.id === "string" &&
+        typeof item.chatId === "string" &&
+        typeof item.question === "string" &&
+        typeof item.chatgpt === "string" &&
+        typeof item.gemini === "string"
+      )
+      .slice(0, 1000)
+      .forEach((item) => {
+        if (state.chats.some((chat) => chat.id === item.chatId)) {
+          comparisonsById.set(item.id, {
+            id: item.id.slice(0, 100),
+            chatId: item.chatId.slice(0, 100),
+            question: item.question.slice(0, LIMITS.messageChars),
+            chatgpt: item.chatgpt.slice(0, LIMITS.messageChars),
+            gemini: item.gemini.slice(0, LIMITS.messageChars),
+            date: Number.isFinite(item.date) ? item.date : Date.now()
+          });
+        }
+      });
+
+    state.comparisons = Array.from(comparisonsById.values()).slice(-1000);
+    const settings = data.settings && typeof data.settings === "object" ? data.settings : {};
+    if (typeof settings.model === "string") state.model = settings.model.slice(0, 200);
+    if (["es", "en", "auto"].includes(settings.language)) state.language = settings.language;
+    if (typeof settings.systemPrompt === "string") state.systemPrompt = settings.systemPrompt.slice(0, 4000);
+    if ([1024, 2048, 4096, 8192].includes(Number(settings.maxTokens))) {
+      state.maxTokens = Number(settings.maxTokens);
+    }
+
+    state.activeId = importedChats[0].id;
+    $("model").value = state.model;
+    $("language").value = state.language;
+    $("systemPrompt").value = state.systemPrompt;
+    $("maxTokens").value = String(state.maxTokens);
+    saveState(true);
+    renderAll();
+    setStatus("Copia importada. La clave API no se importa.");
+  } catch (error) {
+    setStatus("No se pudo importar la copia: " + error.message);
+  } finally {
+    $("importFile").value = "";
+  }
+}
+
+function deleteActiveChat() {
+  const chat = activeChat();
+  if (!chat || !confirm('¿Eliminar la conversación "' + chat.title + '"?')) return;
+  state.chats = state.chats.filter((item) => item.id !== chat.id);
+  state.comparisons = state.comparisons.filter((item) => item.chatId !== chat.id);
+  state.activeId = state.chats[0]?.id || null;
+  if (!state.activeId) {
+    createChat();
+  } else {
+    $("chatgptAnswer").value = "";
+    saveState(true);
+    renderAll();
+    setStatus("Conversación eliminada.");
+  }
+}
+
+function clearActiveChat() {
+  const chat = activeChat();
+  if (!chat || !chat.messages.length) return;
+  if (!confirm("¿Vaciar esta conversación y borrar sus comparaciones?")) return;
+  chat.messages = [];
+  chat.title = "Nuevo chat";
+  chat.updated = Date.now();
+  state.comparisons = state.comparisons.filter((item) => item.chatId !== chat.id);
+  $("chatgptAnswer").value = "";
+  saveState(true);
+  renderAll();
+  setStatus("Conversación vaciada.");
+}
+
+$("openChatGPT").addEventListener("click", () => {
+  chrome.tabs.create({ url: "https://chatgpt.com/" });
+});
+$("newChat").addEventListener("click", createChat);
+$("renameChat").addEventListener("click", () => {
+  const chat = activeChat();
+  if (!chat) return;
+  const value = prompt("Nombre de la conversación:", chat.title);
+  if (value && value.trim()) {
+    chat.title = makeTitle(value);
+    chat.updated = Date.now();
+    saveState(true);
+    renderAll();
+  }
+});
+$("deleteChat").addEventListener("click", deleteActiveChat);
+$("clearChat").addEventListener("click", clearActiveChat);
+
+$("sessions").addEventListener("change", () => {
+  state.activeId = $("sessions").value;
+  $("chatgptAnswer").value = "";
+  $("compareStatus").textContent = "";
+  saveState();
+  renderAll();
+});
+$("searchChats").addEventListener("input", renderSessions);
+
+$("saveKey").addEventListener("click", () => {
+  if (!getKey()) {
+    setStatus("Pega una clave API antes de guardarla.");
+    return;
+  }
+  chrome.storage.local.set({ geminiApiKey: getKey() }, () => {
+    const error = chrome.runtime.lastError;
+    setStatus(error ? "No se pudo guardar la clave: " + error.message : "Clave guardada localmente en Edge.");
+  });
+});
+$("forgetKey").addEventListener("click", () => {
+  if (!confirm("¿Borrar la clave API guardada en este perfil de Edge?")) return;
+  $("apiKey").value = "";
+  chrome.storage.local.remove("geminiApiKey", () => setStatus("Clave API borrada."));
+});
+$("toggleKey").addEventListener("click", () => {
+  const input = $("apiKey");
+  input.type = input.type === "password" ? "text" : "password";
+  $("toggleKey").textContent = input.type === "password" ? "Ver" : "Ocultar";
+});
+$("loadModels").addEventListener("click", loadModels);
+$("testApi").addEventListener("click", validateApi);
+$("model").addEventListener("change", () => {
+  state.model = $("model").value;
+  saveState(true);
+});
+$("language").addEventListener("change", () => {
+  state.language = $("language").value;
+  saveState(true);
+});
+$("systemPrompt").addEventListener("change", () => {
+  state.systemPrompt = $("systemPrompt").value.slice(0, 4000);
+  saveState(true);
+});
+$("maxTokens").addEventListener("change", () => {
+  state.maxTokens = Number($("maxTokens").value);
+  saveState(true);
+});
+
+$("send").addEventListener("click", () => sendMessage(null, { clearComposer: true }));
+$("prompt").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage(null, { clearComposer: true });
+  }
+});
+$("stop").addEventListener("click", () => {
+  if (state.controller) state.controller.abort();
+});
+
+document.querySelectorAll("[data-prompt]").forEach((button) => {
+  button.addEventListener("click", () => {
+    $("prompt").value = button.dataset.prompt || "";
+    $("prompt").focus();
+  });
+});
+
+$("copyQuestion").addEventListener("click", async () => {
+  const pair = lastCompletedPair();
+  if (!pair) return;
+  await copyText(pair.question, "Pregunta copiada. Pégala en ChatGPT.");
+  chrome.tabs.create({ url: "https://chatgpt.com/" });
+});
+$("copyGemini").addEventListener("click", () => {
+  const pair = lastCompletedPair();
+  if (pair) copyText(pair.answer, "Respuesta de Gemini copiada.");
+});
+$("chatgptAnswer").addEventListener("input", updateComparisonControls);
+$("clearComparison").addEventListener("click", () => {
+  $("chatgptAnswer").value = "";
+  $("compareStatus").textContent = "";
+  updateComparisonControls();
+});
+$("saveComparison").addEventListener("click", () => {
+  const pair = lastCompletedPair();
+  const chatgpt = $("chatgptAnswer").value.trim();
+  if (!pair || !chatgpt) return;
+
+  state.comparisons.push({
+    id: uid(), chatId: state.activeId,
+    question: pair.question, gemini: pair.answer,
+    chatgpt, date: Date.now()
+  });
+  state.comparisons = state.comparisons.slice(-1000);
+  $("chatgptAnswer").value = "";
+  $("compareStatus").textContent = "Comparación guardada en este navegador.";
+  saveState(true);
+  renderComparisons();
+  updateComparisonControls();
+});
+
+$("exportChat").addEventListener("click", exportCurrentChat);
+$("backup").addEventListener("click", exportBackup);
+$("import").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", () => importBackup($("importFile").files[0]));
+$("deleteAll").addEventListener("click", () => {
+  if (!confirm("Esto borrará todos los chats y comparaciones. ¿Continuar?")) return;
+  state.chats = [];
+  state.comparisons = [];
+  state.activeId = null;
+  createChat();
+  setStatus("Todos los chats y comparaciones fueron borrados.");
+});
+
+chrome.storage.local.get(STORAGE_KEYS, (data) => {
+  if (chrome.runtime.lastError) {
+    setStatus("No se pudo leer el almacenamiento local: " + chrome.runtime.lastError.message);
+    return;
+  }
+
+  if (data.geminiApiKey) $("apiKey").value = data.geminiApiKey;
+
+  state.chats = Array.isArray(data.iaChats)
+    ? data.iaChats.map(normalizeChat).filter(Boolean)
+    : [];
+  state.comparisons = Array.isArray(data.iaComparisons)
+    ? data.iaComparisons.filter((item) =>
+        item && typeof item.id === "string" && typeof item.chatId === "string" &&
+        typeof item.question === "string" && typeof item.chatgpt === "string" &&
+        typeof item.gemini === "string"
+      )
+    : [];
+  state.activeId = data.iaActive || null;
+  state.model = typeof data.iaModel === "string" ? data.iaModel : "";
+  state.language = ["es", "en", "auto"].includes(data.iaLanguage) ? data.iaLanguage : "es";
+  state.systemPrompt = typeof data.iaSystemPrompt === "string" ? data.iaSystemPrompt.slice(0, 4000) : "";
+  state.maxTokens = [1024, 2048, 4096, 8192].includes(Number(data.iaMaxTokens))
+    ? Number(data.iaMaxTokens) : 2048;
+
+  // Migrate the first prototype's single-chat history if no newer chats exist.
+  if (!state.chats.length && Array.isArray(data.geminiHistory)) {
+    const legacy = normalizeMessages(data.geminiHistory);
+    if (legacy.length) {
+      const migrated = {
+        id: uid(), title: "Conversación importada",
+        created: Date.now(), updated: Date.now(), messages: legacy
+      };
+      state.chats.push(migrated);
+      state.activeId = migrated.id;
+    }
+  }
+
+  if (!state.chats.some((chat) => chat.id === state.activeId)) {
+    state.activeId = state.chats[0]?.id || null;
+  }
+
+  $("language").value = state.language;
+  $("systemPrompt").value = state.systemPrompt;
+  $("maxTokens").value = String(state.maxTokens);
+
+  if (state.model) {
+    $("model").add(new Option(state.model, state.model));
+    $("model").value = state.model;
+    $("model").disabled = false;
+  }
+
+  if (!state.chats.length) {
+    createChat();
+  } else {
+    renderAll();
+    saveState();
+    setStatus(data.geminiApiKey
+      ? "Clave guardada. Carga los modelos si todavía no aparecen."
+      : "Configura una clave API de Google AI Studio para empezar.");
+  }
+});
