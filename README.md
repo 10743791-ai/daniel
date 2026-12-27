@@ -2,7 +2,7 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.2.9
+## Funciones de la versión 1.3.0
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar.
@@ -16,6 +16,7 @@ Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utili
 - **Búsqueda web con Google Search** a través de Gemini Interactions API, con enlaces de fuentes cuando el servicio los devuelve.
 - **Adjuntar archivos** PDF, imágenes, audio, vídeo y archivos de texto/código en consultas normales de Gemini.
 - **Dictado por voz** para escribir preguntas y lectura en voz alta de las respuestas.
+- El atajo Enter respeta la composición IME y evita enviar texto antes de que el usuario confirme caracteres; Shift+Enter conserva el salto de línea.
 - Validaciones automáticas con GitHub Actions y generación de ZIP instalable.
 
 ## Instalar en Microsoft Edge
