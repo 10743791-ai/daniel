@@ -2,7 +2,7 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.2.3
+## Funciones de la versión 1.2.4
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar.
@@ -62,7 +62,7 @@ Límites de esta versión:
 - El reconocimiento de voz no está disponible en todos los navegadores y, según el servicio de reconocimiento elegido por el navegador, el audio puede procesarse remotamente. La lectura en voz alta suele tener mayor compatibilidad.
 
 ## Comparar con ChatGPT
-1. Envía una pregunta a Gemini.\n2. Pulsa **Copiar pregunta + abrir ChatGPT**.\n3. Pega la pregunta en ChatGPT y envíala.\n4. Copia la respuesta de ChatGPT y pégala en el área de comparación.\n5. Pulsa **Analizar diferencias con Gemini** para una revisión neutral; luego puedes guardar la comparación.
+1. Envía una pregunta a Gemini.\n2. Pulsa **Copiar pregunta + abrir ChatGPT**.\n3. Pega la pregunta en ChatGPT y envíala.\n4. Copia la respuesta de ChatGPT y pégala en el área de comparación.\n5. Pulsa **Analizar diferencias con Gemini** para una revisión neutral; luego puedes guardar la comparación. Si ya analizaste y guardaste ese mismo par, no se creará una copia duplicada.
 
 ChatGPT se abre en una pestaña independiente. La extensión no lee ni controla automáticamente las conversaciones de ChatGPT.
 
