@@ -39,7 +39,7 @@ El botón **Validar clave** consulta el catálogo de modelos; no genera una resp
 3. La extensión usa Gemini Interactions API con la herramienta \`google_search\`.
 4. Si la API devuelve citas, aparecerán enlaces de fuentes debajo de la respuesta.
 
-La búsqueda depende de la disponibilidad del modelo, la cuenta, la región y las cuotas de Google. Puede no estar disponible en todos los niveles de uso ni ser gratuita. Esta versión no combina búsqueda web y archivos adjuntos en una misma consulta. Si la búsqueda falla, desactiva la casilla para hacer una consulta normal.
+La búsqueda depende de la disponibilidad del modelo, la cuenta, la región y las cuotas de Google. Puede no estar disponible en todos los niveles de uso ni ser gratuita. La solicitud usa `store: false` y pasa el contexto de la conversación desde el panel, en lugar de encadenar una sesión guardada en Interactions. Esta versión no combina búsqueda web y archivos adjuntos en una misma consulta. Si la búsqueda falla, desactiva la casilla para hacer una consulta normal.
 
 ## Adjuntar archivos
 1. Pulsa **Adjuntar archivos**.
