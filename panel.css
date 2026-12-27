@@ -173,3 +173,12 @@ button, summary { touch-action: manipulation; }
     flex: 1;
   }
 }
+
+
+/* Mejoras de lectura y estados */
+.bubble-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.status { overflow-wrap: anywhere; }
+button { min-height: 30px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}
