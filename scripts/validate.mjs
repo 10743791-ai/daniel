@@ -46,6 +46,12 @@ if (!html.includes('src="panel.js"')) fail("panel.html does not load panel.js.")
 if (!html.includes('href="panel.css"')) fail("panel.html does not load panel.css.");
 if (!js.includes('"x-goog-api-key"')) fail("Gemini API key header is missing.");
 if (!js.includes("supportedGenerationMethods")) fail("Model capability filtering is missing.");
+if (!js.includes('type: "google_search"')) fail("Google Search integration is missing.");
+if (!js.includes("inlineData")) fail("Inline file attachment support is missing.");
+if (!js.includes("SpeechRecognition") || !js.includes("speechSynthesis")) fail("Browser voice controls are missing.");
+for (const id of ["webSearch", "fileInput", "attachmentList", "attachFiles", "voiceDictation", "stopSpeech"]) {
+  if (!uniqueIds.has(id)) fail('Missing new feature control: "' + id + '".');
+}
 if (js.includes("?key=")) fail("Do not put the API key in the URL query string.");
 if (js.includes("innerHTML =") && !js.includes('innerHTML = "<')) {
   fail("Review dynamic HTML insertion; use textContent for user content.");
