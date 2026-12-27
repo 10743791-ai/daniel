@@ -9,7 +9,8 @@ const LIMITS = { chats: 250, turnsPerChat: 150, messageChars: 50000, backupBytes
 
 const state = {
   chats: [], activeId: null, comparisons: [], model: "", language: "es",
-  systemPrompt: "", maxTokens: 2048, controller: null, busy: false
+  systemPrompt: "", maxTokens: 2048, controller: null, busy: false,
+  attachments: [], recognition: null
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -37,9 +38,17 @@ function normalizeMessages(messages) {
       user.role === "user" && assistant.role === "assistant" &&
       typeof user.text === "string" && typeof assistant.text === "string"
     ) {
+      const sources = Array.isArray(assistant.sources)
+        ? assistant.sources.filter((source) =>
+            source && typeof source.url === "string" && /^https?:\/\//i.test(source.url)
+          ).slice(0, 20).map((source) => ({
+            title: String(source.title || source.url).slice(0, 300),
+            url: source.url
+          }))
+        : [];
       result.push(
         { role: "user", text: user.text.slice(0, LIMITS.messageChars) },
-        { role: "assistant", text: assistant.text.slice(0, LIMITS.messageChars) }
+        { role: "assistant", text: assistant.text.slice(0, LIMITS.messageChars), sources }
       );
       i += 1;
     }
@@ -148,6 +157,24 @@ function addMessageBubble(container, message) {
   body.textContent = message.text;
   bubble.append(role, body);
 
+  if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
+    const sourceBox = document.createElement("div");
+    sourceBox.className = "bubble-sources";
+    const sourceTitle = document.createElement("strong");
+    sourceTitle.textContent = "Fuentes de Google Search";
+    sourceBox.append(sourceTitle);
+    message.sources.forEach((source) => {
+      if (!source || typeof source.url !== "string" || !/^https?:\/\//i.test(source.url)) return;
+      const link = document.createElement("a");
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = source.title || source.url;
+      sourceBox.append(link);
+    });
+    bubble.append(sourceBox);
+  }
+
   const actions = document.createElement("div");
   actions.className = "bubble-actions";
 
@@ -158,6 +185,12 @@ function addMessageBubble(container, message) {
   actions.append(copy);
 
   if (message.role === "assistant") {
+    const readAloud = document.createElement("button");
+    readAloud.type = "button";
+    readAloud.textContent = "Leer";
+    readAloud.addEventListener("click", () => speakText(message.text));
+    actions.append(readAloud);
+
     const regenerate = document.createElement("button");
     regenerate.type = "button";
     regenerate.textContent = "Regenerar";
@@ -345,17 +378,262 @@ async function validateApi() {
   }
 }
 
-function buildContents(messages, newQuestion, replaceLast = false) {
+function buildContents(messages, newQuestion, mediaParts = [], replaceLast = false) {
   const history = replaceLast ? messages.slice(0, -2) : messages;
   const completeHistory = history.slice(-40);
   const contents = completeHistory.map((message) => ({
     role: message.role === "assistant" ? "model" : "user",
     parts: [{ text: message.text }]
   }));
-  contents.push({ role: "user", parts: [{ text: newQuestion }] });
+  contents.push({
+    role: "user",
+    parts: [...mediaParts, { text: newQuestion }]
+  });
   return contents;
 }
 
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENTS = 5;
+const TEXT_FILE_EXTENSIONS = new Set([
+  "txt", "md", "csv", "json", "js", "ts", "py", "html", "css", "xml", "log"
+]);
+const MIME_BY_EXTENSION = {
+  pdf: "application/pdf",
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+  webp: "image/webp", gif: "image/gif",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+  m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac",
+  mp4: "video/mp4", webm: "video/webm",
+  txt: "text/plain", md: "text/markdown", csv: "text/csv",
+  json: "application/json", js: "text/plain", ts: "text/plain",
+  py: "text/plain", html: "text/plain", css: "text/plain",
+  xml: "text/plain", log: "text/plain"
+};
+
+function fileExtension(fileName) {
+  const parts = String(fileName || "").toLowerCase().split(".");
+  return parts.length > 1 ? parts.pop() : "";
+}
+
+function getAttachmentMime(file) {
+  const extension = fileExtension(file.name);
+  return MIME_BY_EXTENSION[extension] || file.type || "";
+}
+
+function renderAttachments() {
+  const list = $("attachmentList");
+  list.replaceChildren();
+  $("attachmentCount").textContent = state.attachments.length
+    ? state.attachments.length + " archivo(s) seleccionados"
+    : "Sin archivos adjuntos";
+
+  state.attachments.forEach((file, index) => {
+    const chip = document.createElement("div");
+    chip.className = "attachment-chip";
+    const name = document.createElement("span");
+    name.textContent = file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "Quitar archivo";
+    remove.addEventListener("click", () => {
+      state.attachments.splice(index, 1);
+      renderAttachments();
+    });
+    chip.append(name, remove);
+    list.append(chip);
+  });
+}
+
+function base64FromFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const comma = result.indexOf(",");
+      if (comma < 0) reject(new Error("No se pudo leer el archivo " + file.name + "."));
+      else resolve(result.slice(comma + 1));
+    };
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo " + file.name + "."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareAttachments() {
+  const mediaParts = [];
+  const textBlocks = [];
+  const mediaNames = [];
+  const files = state.attachments.slice();
+
+  if (files.length > MAX_ATTACHMENTS) {
+    throw new Error("Puedes adjuntar como máximo " + MAX_ATTACHMENTS + " archivos por consulta.");
+  }
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  if (totalBytes > MAX_ATTACHMENT_BYTES) {
+    throw new Error("Los archivos superan el límite de 10 MB en conjunto. Reduce su tamaño.");
+  }
+
+  for (const file of files) {
+    const extension = fileExtension(file.name);
+    const mimeType = getAttachmentMime(file);
+    if (file.size === 0) throw new Error("El archivo " + file.name + " está vacío.");
+
+    if (TEXT_FILE_EXTENSIONS.has(extension) || mimeType.startsWith("text/") || mimeType === "application/json") {
+      const text = await file.text();
+      if (text.length > 30000) {
+        throw new Error("El archivo de texto " + file.name + " supera los 30.000 caracteres.");
+      }
+      textBlocks.push("Contenido del archivo " + file.name + ":\n" + text);
+      continue;
+    }
+
+    const allowedMedia = mimeType === "application/pdf" ||
+      mimeType.startsWith("image/") ||
+      ["audio/mpeg","audio/wav","audio/ogg","audio/mp4","audio/aac","audio/flac","video/mp4","video/webm"].includes(mimeType);
+
+    if (!allowedMedia) {
+      throw new Error("Formato no admitido: " + file.name + ". Usa PDF, imágenes, audio, vídeo o archivos de texto.");
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error("El archivo " + file.name + " supera 10 MB.");
+    }
+
+    const data = await base64FromFile(file);
+    mediaParts.push({ inlineData: { mimeType, data } });
+    mediaNames.push(file.name);
+  }
+
+  const textAppend = textBlocks.length
+    ? "\n\n" + textBlocks.join("\n\n")
+    : "";
+  if (textAppend.length > 40000) {
+    throw new Error("El contenido combinado de los archivos de texto es demasiado grande.");
+  }
+  const mediaMarker = mediaNames.length
+    ? "\n\n[Archivos multimedia analizados en esta consulta; sus datos no se guardan en el historial: " + mediaNames.join(", ") + "]"
+    : "";
+
+  return { mediaParts, textAppend, mediaMarker, files };
+}
+
+function extractInteractionResult(payload) {
+  const texts = [];
+  const sources = [];
+  for (const step of payload.steps || []) {
+    if (step.type !== "model_output") continue;
+    for (const block of step.content || []) {
+      if (block.type === "text" && typeof block.text === "string") texts.push(block.text);
+      for (const annotation of block.annotations || []) {
+        if (annotation.type === "url_citation" && typeof annotation.url === "string" &&
+            /^https?:\/\//i.test(annotation.url)) {
+          sources.push({
+            title: String(annotation.title || annotation.url).slice(0, 300),
+            url: annotation.url
+          });
+        }
+      }
+    }
+  }
+  const text = texts.join("\n").trim() ||
+    (typeof payload.output_text === "string" ? payload.output_text.trim() : "");
+  const uniqueSources = Array.from(new Map(sources.map((source) => [source.url, source])).values());
+  return { text, sources: uniqueSources.slice(0, 20) };
+}
+
+async function generateWithGoogleSearch(chat, question, instructions, controller, replaceLast) {
+  const history = replaceLast ? chat.messages.slice(0, -2) : chat.messages;
+  const transcript = history.slice(-20).map((message) =>
+    (message.role === "user" ? "Usuario" : "Gemini") + ": " + message.text
+  ).join("\n\n");
+  const promptParts = [];
+  if (instructions.length) promptParts.push(instructions.join("\n\n"));
+  if (transcript) promptParts.push("Contexto de la conversación:\n" + transcript);
+  promptParts.push("Nueva pregunta del usuario:\n" + question);
+
+  const result = await apiRequest("interactions", {
+    method: "POST",
+    body: JSON.stringify({
+      model: state.model,
+      input: promptParts.join("\n\n"),
+      tools: [{ type: "google_search" }]
+    }),
+    signal: controller.signal
+  });
+
+  if (result.status && result.status !== "completed") {
+    throw new Error("La búsqueda quedó en estado " + result.status + ". Intenta de nuevo o desactiva la búsqueda web.");
+  }
+  const parsed = extractInteractionResult(result);
+  if (!parsed.text) {
+    throw new Error("La API de Interactions no devolvió texto. Puede que el modelo o la búsqueda web no estén disponibles para esta cuenta.");
+  }
+  return parsed;
+}
+
+function speakText(text) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    setStatus("La lectura en voz alta no está disponible en este navegador.");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = state.language === "en" ? "en-US" : "es-SV";
+  utterance.rate = 1;
+  utterance.onerror = () => setStatus("No se pudo reproducir la voz.");
+  window.speechSynthesis.speak(utterance);
+  setStatus("Leyendo la respuesta en voz alta...");
+}
+
+function stopSpeech() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  setStatus("Lectura en voz alta detenida.");
+}
+
+function toggleVoiceDictation() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    setStatus("El dictado por voz no está disponible en esta versión de Edge. Puedes escribir tu mensaje.");
+    return;
+  }
+
+  if (state.recognition) {
+    state.recognition.stop();
+    return;
+  }
+
+  const recognition = new Recognition();
+  recognition.lang = state.language === "en" ? "en-US" : "es-SV";
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  const startingText = $("prompt").value.trim();
+
+  recognition.onresult = (event) => {
+    const transcript = Array.from(event.results)
+      .map((result) => result[0]?.transcript || "")
+      .join(" ")
+      .trim();
+    $("prompt").value = [startingText, transcript].filter(Boolean).join(" ");
+  };
+  recognition.onerror = (event) => {
+    setStatus("Error de dictado: " + (event.error || "no se pudo reconocer la voz") + ".");
+  };
+  recognition.onend = () => {
+    state.recognition = null;
+    $("voiceDictation").textContent = "🎤 Dictar";
+    if ($("prompt").value.trim()) $("prompt").focus();
+  };
+
+  try {
+    state.recognition = recognition;
+    $("voiceDictation").textContent = "■ Detener dictado";
+    recognition.start();
+    setStatus("Escuchando. Habla ahora...");
+  } catch (error) {
+    state.recognition = null;
+    $("voiceDictation").textContent = "🎤 Dictar";
+    setStatus("No se pudo iniciar el micrófono: " + error.message);
+  }
+}
 async function sendMessage(questionOverride = null, options = {}) {
   const question = String(questionOverride ?? $("prompt").value).trim();
   const chat = activeChat();
