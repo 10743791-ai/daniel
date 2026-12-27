@@ -1,0 +1,44 @@
+name: Validate and package IA Doble
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check JavaScript syntax
+        run: node --check panel.js
+
+      - name: Validate extension structure
+        run: node scripts/validate.mjs
+
+      - name: Package extension
+        if: github.event_name != 'pull_request'
+        run: |
+          zip -j ia-doble-edge-extension.zip \
+            manifest.json background.js panel.html panel.css panel.js README.md
+
+      - name: Upload installable ZIP
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ia-doble-edge-extension
+          path: ia-doble-edge-extension.zip
+          if-no-files-found: error
+          retention-days: 14
