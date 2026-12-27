@@ -120,11 +120,10 @@ function renderSessions() {
 
   if (!state.chats.length) {
     select.add(new Option("Sin conversaciones", ""));
-    select.disabled = true;
   } else {
-    select.disabled = false;
     select.value = state.activeId;
   }
+  select.disabled = state.busy || !state.chats.length;
 }
 
 function lastCompletedPair(chat = activeChat()) {
@@ -264,10 +263,11 @@ function renderComparisons() {
       const gemini = document.createElement("p");
       gemini.textContent = "GEMINI:\n" + item.gemini;
 
+      let analysis = null;
       if (typeof item.analysis === "string" && item.analysis) {
-        const analysis = document.createElement("p");
+        analysis = document.createElement("p");
+        analysis.className = "analysis-saved";
         analysis.textContent = "ANÁLISIS DE GEMINI:\n" + item.analysis;
-        details.append(analysis);
       }
 
       const remove = document.createElement("button");
@@ -280,7 +280,9 @@ function renderComparisons() {
         renderComparisons();
       });
 
-      details.append(summary, question, chatgpt, gemini, remove);
+      details.append(summary, question, chatgpt, gemini);
+      if (analysis) details.append(analysis);
+      details.append(remove);
       container.append(details);
     });
 }
@@ -328,7 +330,7 @@ async function loadModels() {
   if (!getKey()) {
     $("settings").open = true;
     setStatus("Pega y guarda primero tu clave API.");
-    return;
+    return false;
   }
 
   $("loadModels").disabled = true;
@@ -380,16 +382,18 @@ async function loadModels() {
     select.disabled = false;
     saveState(true);
     setStatus(compatible.length + " modelos compatibles encontrados. Seleccionado: " + state.model + ".");
+    return true;
   } catch (error) {
     setStatus("No se pudieron cargar los modelos: " + error.message);
+    return false;
   } finally {
     $("loadModels").disabled = false;
   }
 }
 
 async function validateApi() {
-  await loadModels();
-  if (!$("model").disabled) {
+  const loaded = await loadModels();
+  if (loaded) {
     setStatus("La clave permitió consultar los modelos. Aún no se ha enviado una generación de prueba.");
   }
 }
@@ -861,6 +865,7 @@ function regenerateLastAnswer() {
 async function analyzeComparison() {
   const pair = lastCompletedPair();
   const chatgpt = $("chatgptAnswer").value.trim();
+  const chatId = state.activeId;
   if (!pair || !chatgpt || state.busy) return;
   if (!getKey()) {
     $("settings").open = true;
@@ -879,6 +884,8 @@ async function analyzeComparison() {
   state.busy = true;
   $("send").disabled = true;
   $("stop").disabled = false;
+  $("sessions").disabled = true;
+  updateComparisonControls();
   state.controller = new AbortController();
   const controller = state.controller;
   const timeoutId = setTimeout(() => controller.abort(), 120000);
@@ -914,7 +921,7 @@ async function analyzeComparison() {
     if (!analysis) throw new Error("Gemini no devolvió un análisis de texto.");
 
     const existing = state.comparisons.find((item) =>
-      item.chatId === state.activeId &&
+      item.chatId === chatId &&
       item.question === pair.question &&
       item.gemini === pair.answer &&
       item.chatgpt === chatgpt
@@ -924,17 +931,19 @@ async function analyzeComparison() {
       existing.date = Date.now();
     } else {
       state.comparisons.push({
-        id: uid(), chatId: state.activeId,
+        id: uid(), chatId,
         question: pair.question, gemini: pair.answer, chatgpt,
         analysis, date: Date.now()
       });
       state.comparisons = state.comparisons.slice(-1000);
     }
 
-    output.textContent = analysis;
-    $("compareStatus").textContent = "Análisis terminado y guardado en esta comparación.";
+    if (state.activeId === chatId) {
+      output.textContent = analysis;
+      $("compareStatus").textContent = "Análisis terminado y guardado en esta comparación.";
+      renderComparisons();
+    }
     saveState(true);
-    renderComparisons();
   } catch (error) {
     $("compareStatus").textContent = error.name === "AbortError"
       ? "Análisis detenido o agotó el tiempo de espera."
@@ -943,6 +952,7 @@ async function analyzeComparison() {
     clearTimeout(timeoutId);
     state.busy = false;
     state.controller = null;
+    $("sessions").disabled = !state.chats.length;
     $("send").disabled = false;
     $("stop").disabled = true;
     $("prompt").disabled = false;
@@ -1295,7 +1305,7 @@ $("analyzeComparison").addEventListener("click", analyzeComparison);
 $("saveComparison").addEventListener("click", () => {
   const pair = lastCompletedPair();
   const chatgpt = $("chatgptAnswer").value.trim();
-  if (!pair || !chatgpt) return;
+  if (!pair || !chatgpt || state.busy) return;
 
   const existing = state.comparisons.find((item) =>
     item.chatId === state.activeId && item.question === pair.question &&
