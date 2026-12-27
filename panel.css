@@ -199,3 +199,12 @@ button { min-height: 30px; }
 }
 .analysis-output:empty { display: none; }
 #analyzeComparison { width: 100%; }
+
+
+/* Lectura clara de los análisis guardados */
+.analysis-saved {
+  padding: 8px;
+  border-left: 3px solid var(--purple);
+  background: #17172b;
+  border-radius: 5px;
+}
