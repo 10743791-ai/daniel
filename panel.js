@@ -394,6 +394,11 @@ function buildContents(messages, newQuestion, mediaParts = [], replaceLast = fal
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 5;
+const SUPPORTED_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const SUPPORTED_AUDIO_VIDEO_MIME = new Set([
+  "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4", "audio/aac", "audio/flac",
+  "video/mp4", "video/webm"
+]);
 const TEXT_FILE_EXTENSIONS = new Set([
   "txt", "md", "csv", "json", "js", "ts", "py", "html", "css", "xml", "log"
 ]);
@@ -487,8 +492,8 @@ async function prepareAttachments(files = state.attachments.slice()) {
     }
 
     const allowedMedia = mimeType === "application/pdf" ||
-      mimeType.startsWith("image/") ||
-      ["audio/mpeg","audio/wav","audio/ogg","audio/mp4","audio/aac","audio/flac","video/mp4","video/webm"].includes(mimeType);
+      SUPPORTED_IMAGE_MIME.has(mimeType) ||
+      SUPPORTED_AUDIO_VIDEO_MIME.has(mimeType);
 
     if (!allowedMedia) {
       throw new Error("Formato no admitido: " + file.name + ". Usa PDF, imágenes, audio, vídeo o archivos de texto.");
@@ -576,7 +581,12 @@ function speakText(text) {
   }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = state.language === "en" ? "en-US" : "es-SV";
+  const preferredLanguage = state.language === "en" ? "en-US" : "es-ES";
+  const preferredPrefix = state.language === "en" ? "en" : "es";
+  const availableVoice = window.speechSynthesis.getVoices()
+    .find((voice) => voice.lang.toLowerCase().startsWith(preferredPrefix));
+  utterance.lang = availableVoice?.lang || preferredLanguage;
+  if (availableVoice) utterance.voice = availableVoice;
   utterance.rate = 1;
   utterance.onerror = () => setStatus("No se pudo reproducir la voz.");
   window.speechSynthesis.speak(utterance);
@@ -601,7 +611,7 @@ function toggleVoiceDictation() {
   }
 
   const recognition = new Recognition();
-  recognition.lang = state.language === "en" ? "en-US" : "es-SV";
+  recognition.lang = state.language === "en" ? "en-US" : "es-ES";
   recognition.continuous = false;
   recognition.interimResults = true;
   const startingText = $("prompt").value.trim();
@@ -774,7 +784,7 @@ async function sendMessage(questionOverride = null, options = {}) {
 function regenerateLastAnswer() {
   const pair = lastCompletedPair();
   if (!pair || state.busy) return;
-  const mediaMarker = "\\n\\n[Archivos multimedia analizados en esta consulta;";
+  const mediaMarker = "\n\n[Archivos multimedia analizados en esta consulta;";
   if (pair.question.includes(mediaMarker)) {
     $("prompt").value = pair.question.split(mediaMarker)[0].trim();
     setStatus("Vuelve a adjuntar los archivos multimedia de esa respuesta antes de regenerarla.");
@@ -1052,13 +1062,15 @@ $("fileInput").addEventListener("change", () => {
   }
 
   const accepted = [];
-  const allowedTypes = (mime) =>
-    TEXT_FILE_EXTENSIONS.has(fileExtension(mime.name)) ||
-    mime.type.startsWith("text/") ||
-    mime.type === "application/json" ||
-    mime.type === "application/pdf" ||
-    mime.type.startsWith("image/") ||
-    ["audio/mpeg","audio/wav","audio/ogg","audio/mp4","audio/aac","audio/flac","video/mp4","video/webm"].includes(getAttachmentMime(mime));
+  const allowedTypes = (file) => {
+    const type = getAttachmentMime(file);
+    return TEXT_FILE_EXTENSIONS.has(fileExtension(file.name)) ||
+      type.startsWith("text/") ||
+      type === "application/json" ||
+      type === "application/pdf" ||
+      SUPPORTED_IMAGE_MIME.has(type) ||
+      SUPPORTED_AUDIO_VIDEO_MIME.has(type);
+  };
 
   for (const file of selected) {
     if (!file.size) {
