@@ -145,7 +145,7 @@ async function copyText(value, successMessage = "Texto copiado.") {
   }
 }
 
-function addMessageBubble(container, message) {
+function addMessageBubble(container, message, isLastMessage = false) {
   const bubble = document.createElement("div");
   bubble.className = "bubble " + (message.role === "user" ? "user" : "assistant");
 
@@ -191,11 +191,14 @@ function addMessageBubble(container, message) {
     readAloud.addEventListener("click", () => speakText(message.text));
     actions.append(readAloud);
 
-    const regenerate = document.createElement("button");
-    regenerate.type = "button";
-    regenerate.textContent = "Regenerar";
-    regenerate.addEventListener("click", regenerateLastAnswer);
-    actions.append(regenerate);
+    if (isLastMessage) {
+      const regenerate = document.createElement("button");
+      regenerate.type = "button";
+      regenerate.textContent = "Regenerar última respuesta";
+      regenerate.disabled = state.busy;
+      regenerate.addEventListener("click", regenerateLastAnswer);
+      actions.append(regenerate);
+    }
   }
 
   bubble.append(actions);
@@ -219,10 +222,16 @@ function renderMessages() {
     empty.append(symbol, heading, paragraph);
     container.append(empty);
   } else {
-    chat.messages.forEach((message) => addMessageBubble(container, message));
+    chat.messages.forEach((message, index) =>
+      addMessageBubble(container, message, index === chat.messages.length - 1)
+    );
   }
 
   container.scrollTop = container.scrollHeight;
+  $("send").disabled = state.busy;
+  $("stop").disabled = !state.busy;
+  $("prompt").disabled = state.busy;
+  $("attachFiles").disabled = state.busy;
   $("chatTitle").textContent = chat?.title || "Nuevo chat";
   $("chatMeta").textContent = chat
     ? Math.floor(chat.messages.length / 2) + " turnos · " + new Date(chat.updated).toLocaleDateString()
