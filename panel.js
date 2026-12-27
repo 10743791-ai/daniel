@@ -459,11 +459,10 @@ function base64FromFile(file) {
   });
 }
 
-async function prepareAttachments() {
+async function prepareAttachments(files = state.attachments.slice()) {
   const mediaParts = [];
   const textBlocks = [];
   const mediaNames = [];
-  const files = state.attachments.slice();
 
   if (files.length > MAX_ATTACHMENTS) {
     throw new Error("Puedes adjuntar como máximo " + MAX_ATTACHMENTS + " archivos por consulta.");
@@ -1018,6 +1017,57 @@ $("maxTokens").addEventListener("change", () => {
   saveState(true);
 });
 
+
+$("attachFiles").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", () => {
+  const selected = Array.from($("fileInput").files || []);
+  $("fileInput").value = "";
+  if (!selected.length) return;
+
+  const combined = state.attachments.concat(selected);
+  if (combined.length > MAX_ATTACHMENTS) {
+    setStatus("Puedes adjuntar como máximo " + MAX_ATTACHMENTS + " archivos.");
+    return;
+  }
+  const totalBytes = combined.reduce((sum, file) => sum + file.size, 0);
+  if (totalBytes > MAX_ATTACHMENT_BYTES) {
+    setStatus("El tamaño total de los adjuntos no puede superar 10 MB.");
+    return;
+  }
+
+  const accepted = [];
+  const allowedTypes = (mime) =>
+    TEXT_FILE_EXTENSIONS.has(fileExtension(mime.name)) ||
+    mime.type.startsWith("text/") ||
+    mime.type === "application/json" ||
+    mime.type === "application/pdf" ||
+    mime.type.startsWith("image/") ||
+    ["audio/mpeg","audio/wav","audio/ogg","audio/mp4","audio/aac","audio/flac","video/mp4","video/webm"].includes(getAttachmentMime(mime));
+
+  for (const file of selected) {
+    if (!file.size) {
+      setStatus("Se omitió " + file.name + " porque está vacío.");
+      continue;
+    }
+    if (!allowedTypes(file)) {
+      setStatus("Formato no compatible: " + file.name + ". Usa PDF, imágenes, audio, vídeo o texto.");
+      continue;
+    }
+    accepted.push(file);
+  }
+  state.attachments = state.attachments.concat(accepted);
+  renderAttachments();
+  if (accepted.length) {
+    setStatus(accepted.length + " archivo(s) listos para la próxima consulta.");
+  }
+});
+$("voiceDictation").addEventListener("click", toggleVoiceDictation);
+$("stopSpeech").addEventListener("click", stopSpeech);
+window.addEventListener("pagehide", () => {
+  if (state.recognition) state.recognition.stop();
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+
 $("send").addEventListener("click", () => sendMessage(null, { clearComposer: true }));
 $("prompt").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -1128,6 +1178,8 @@ chrome.storage.local.get(STORAGE_KEYS, (data) => {
   $("language").value = state.language;
   $("systemPrompt").value = state.systemPrompt;
   $("maxTokens").value = String(state.maxTokens);
+
+  renderAttachments();
 
   if (state.model) {
     $("model").add(new Option(state.model, state.model));
