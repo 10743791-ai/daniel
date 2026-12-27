@@ -1,20 +1,20 @@
 # IA Doble — ChatGPT + Gemini
 
-Extensión de Microsoft Edge Manifest V3. Abre Gemini en un panel lateral y permite comparar sus respuestas con ChatGPT mediante intercambio manual.
+Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.1.0
-- Conexión con Gemini Developer API mediante una clave API de Google AI Studio.
-- Descubrimiento paginado de modelos y filtro por el método \`generateContent\`.
-- Varias conversaciones locales: crear, buscar, cambiar de chat, renombrar, vaciar y eliminar.
+## Funciones de la versión 1.2.0
+- Chat con Gemini Developer API mediante una clave de Google AI Studio.
+- Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
+- Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar.
 - Historial local y contexto limitado a los últimos 40 mensajes.
-- Limpieza del campo de comparación al cambiar o eliminar conversaciones para evitar mezclar respuestas de chats distintos.
-- GitHub Actions comprueba la sintaxis y estructura del proyecto y genera un ZIP instalable como artefacto.
-- Regenerar la última respuesta sin borrar la respuesta anterior si falla el nuevo intento.
-- Detener una consulta y límite de espera de dos minutos.
-- Copiar mensajes, exportar chats a Markdown y guardar comparaciones.
-- Importar y combinar copias de seguridad JSON con validación de tamaño y estructura.
-- Configurar idioma, instrucciones personalizadas y máximo de tokens.
-- Migración básica del historial del primer prototipo cuando todavía está disponible en el almacenamiento local.
+- Regenerar respuestas, detener consultas y límite de espera de dos minutos.
+- Copiar mensajes, exportar chats a Markdown y guardar comparaciones ChatGPT/Gemini.
+- Exportar e importar copias de seguridad JSON con validación de estructura y tamaño.
+- Idioma, instrucciones personalizadas y máximo de tokens configurables.
+- **Búsqueda web con Google Search** a través de Gemini Interactions API, con enlaces de fuentes cuando el servicio los devuelve.
+- **Adjuntar archivos** PDF, imágenes, audio, vídeo y archivos de texto/código en consultas normales de Gemini.
+- **Dictado por voz** para escribir preguntas y lectura en voz alta de las respuestas.
+- Validaciones automáticas con GitHub Actions y generación de ZIP instalable.
 
 ## Instalar en Microsoft Edge
 1. Abre este repositorio y pulsa **Code → Download ZIP**.
@@ -28,17 +28,46 @@ Extensión de Microsoft Edge Manifest V3. Abre Gemini en un panel lateral y perm
 1. Crea una clave en [Google AI Studio](https://aistudio.google.com/app/apikey).
 2. Abre **Ajustes y conexión**.
 3. Pega la clave y pulsa **Guardar clave**.
-4. Pulsa **Cargar modelos** y selecciona un modelo que aparezca.
-5. Escribe una pregunta y pulsa **Enviar**.
+4. Pulsa **Cargar modelos** y selecciona uno disponible.
+5. Envía una pregunta normal para probar la generación.
 
-El botón **Validar clave** consulta el catálogo de modelos. No genera una respuesta de prueba ni garantiza que el proyecto tenga cuota disponible. Para confirmar la generación, envía una pregunta normal.
+El botón **Validar clave** consulta el catálogo de modelos; no genera una respuesta ni verifica que exista cuota de generación.
+
+## Buscar en la web
+1. Activa **Buscar en la web con Google** encima del cuadro de mensaje.
+2. Escribe tu pregunta y envíala.
+3. La extensión usa Gemini Interactions API con la herramienta \`google_search\`.
+4. Si la API devuelve citas, aparecerán enlaces de fuentes debajo de la respuesta.
+
+La búsqueda depende de la disponibilidad del modelo, la cuenta, la región y las cuotas de Google. Puede no estar disponible en todos los niveles de uso ni ser gratuita. Esta versión no combina búsqueda web y archivos adjuntos en una misma consulta. Si la búsqueda falla, desactiva la casilla para hacer una consulta normal.
+
+## Adjuntar archivos
+1. Pulsa **Adjuntar archivos**.
+2. Selecciona PDF, imágenes, audio, vídeo o archivos de texto/código.
+3. Escribe lo que Gemini debe hacer con los archivos y envía la consulta.
+
+Límites de esta versión:
+- Máximo de 5 archivos y 10 MB en conjunto por consulta.
+- Archivos de texto: hasta 30.000 caracteres por archivo y 40.000 combinados.
+- Los medios se envían como datos inline a la API de Gemini. El modelo seleccionado debe admitir ese tipo de contenido.
+- El texto extraído de los archivos de texto queda en el historial local. Los bytes de imágenes, PDF, audio y vídeo no se guardan en el historial; para volver a analizarlos, adjúntalos otra vez.
+- Esta versión no admite directamente documentos Word/Excel/PowerPoint (\`.docx\`, \`.xlsx\`, \`.pptx\`). Convierte el documento a PDF o texto antes de adjuntarlo.
+- Para archivos grandes, Google recomienda usar su Files API en lugar de datos inline; esta versión todavía no implementa ese flujo.
+
+## Usar voz
+- **Dictar** inicia el reconocimiento de voz si el navegador lo admite. Puede pedir permiso para usar el micrófono.
+- **Leer** en un mensaje de Gemini utiliza la voz del sistema/navegador.
+- **Detener voz** interrumpe la lectura en curso.
+- El reconocimiento de voz no está disponible en todos los navegadores y, según el servicio de reconocimiento elegido por el navegador, el audio puede procesarse remotamente. La lectura en voz alta suele tener mayor compatibilidad.
 
 ## Comparar con ChatGPT
 1. Envía una pregunta a Gemini.
 2. Pulsa **Copiar pregunta + abrir ChatGPT**.
 3. Pega la pregunta en ChatGPT y envíala.
-4. Copia la respuesta de ChatGPT y pégala en el campo de comparación.
+4. Copia la respuesta de ChatGPT y pégala en el área de comparación.
 5. Pulsa **Guardar comparación**.
+
+ChatGPT se abre en una pestaña independiente. La extensión no lee ni controla automáticamente las conversaciones de ChatGPT.
 
 ## Copias de seguridad
 - **Exportar chat** descarga la conversación actual en Markdown.
@@ -47,15 +76,16 @@ El botón **Validar clave** consulta el catálogo de modelos. No genera una resp
 - La clave API nunca se incluye en los archivos de copia.
 
 ## Límites y seguridad
-- ChatGPT se abre en una pestaña independiente. La extensión no lee ni controla automáticamente sus conversaciones; el intercambio es manual.
-- Esta extensión no incluye la API de OpenAI ni usa la suscripción de ChatGPT como API.
+- Esta extensión no incluye la API de OpenAI ni usa tu suscripción de ChatGPT como API.
 - Gemini requiere una clave API, conexión a Internet y cuota disponible. El acceso gratuito, límites y requisitos de facturación dependen de Google, la cuenta y la región.
-- La clave se guarda en \`chrome.storage.local\` del perfil de Edge y se envía directamente a Google mediante el encabezado \`x-goog-api-key\`. No compartas la clave ni el perfil del navegador.
-- No incluye un servidor backend. La clave se utiliza desde el navegador; para un despliegue multiusuario se debe diseñar un backend seguro.
-- La cancelación detiene la espera del navegador, pero no necesariamente revierte procesamiento que el proveedor ya haya iniciado.
-- No se ha probado con la cuenta ni la clave del usuario. La validación automática del repositorio comprueba estructura, JSON, JavaScript e IDs HTML, no la disponibilidad real del servicio Gemini.
+- La clave se guarda en \`chrome.storage.local\` del perfil de Edge y se envía a Google mediante el encabezado \`x-goog-api-key\`. No compartas la clave ni el perfil del navegador.
+- No incluye backend. La clave se usa desde el navegador; para un servicio multiusuario o público se necesita un backend seguro.
+- La cancelación detiene la espera del navegador, pero no necesariamente revierte procesamiento que Google ya haya iniciado.
+- La lectura/dictado de voz depende de la compatibilidad de Edge, Windows y los servicios de voz configurados.
+- El código pasa validaciones automáticas de sintaxis y estructura, pero no se ha probado con la clave, cuota ni cuenta Gemini del usuario.
 
 ## Documentación oficial
-- [Modelos de Gemini](https://ai.google.dev/gemini-api/docs/models)
-- [Generar contenido con Gemini](https://ai.google.dev/gemini-api/docs/text-generation)
-- [Referencia de la API](https://ai.google.dev/api)
+- [Google Search grounding / Interactions API](https://ai.google.dev/gemini-api/docs/google-search)
+- [API de Files y multimedia](https://ai.google.dev/gemini-api/docs/files)
+- [Comprensión de audio](https://ai.google.dev/gemini-api/docs/audio)
+- [API Web de Voz](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
