@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.2.1</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.2.2</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -21,7 +21,7 @@
 <label for="language">Idioma</label><select id="language"><option value="es">Español</option><option value="en">English</option><option value="auto">Detectar idioma</option></select>
 <label for="systemPrompt">Instrucciones personalizadas</label><textarea id="systemPrompt" rows="2" placeholder="Ej.: explica paso a paso y con palabras sencillas."></textarea>
 <label for="maxTokens">Máximo de tokens</label><select id="maxTokens"><option value="1024">1.024 · breve</option><option value="2048" selected>2.048 · equilibrado</option><option value="4096">4.096 · largo</option><option value="8192">8.192 · muy largo</option></select>
-<p class="hint">La clave se guarda en este perfil de Edge. No la compartas. Validar clave consulta modelos; no genera texto.</p>
+<p class="hint">La clave se guarda en este perfil de Edge y se envía a Google para las consultas. No la pegues en GitHub ni la compartas. Validar clave consulta modelos; Probar respuesta real envía una solicitud pequeña.</p>
 </details></section>
 <section class="chat-tools">
 <input id="searchChats" type="search" placeholder="Buscar chats...">
