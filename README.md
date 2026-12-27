@@ -2,10 +2,11 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.3.0
+## Funciones de la versión 1.3.1
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar.
+- Notas de contexto independientes por conversación (hasta 4.000 caracteres), guardadas localmente e incluidas en las consultas normales y con búsqueda web.
 - Historial local y contexto limitado a los últimos 40 mensajes.
 - Regenerar solo la última respuesta (evita mostrar acciones de regeneración engañosas en mensajes anteriores), detener consultas y límite de espera de dos minutos.
 - Estados de envío sincronizados con la interfaz, controles desactivados durante una consulta y mejoras de accesibilidad/lectura.
@@ -62,6 +63,12 @@ Límites de esta versión:
 - **Leer** en un mensaje de Gemini utiliza la voz del sistema/navegador.
 - **Detener voz** interrumpe la lectura en curso.
 - El reconocimiento de voz no está disponible en todos los navegadores y, según el servicio de reconocimiento elegido por el navegador, el audio puede procesarse remotamente. La lectura en voz alta suele tener mayor compatibilidad.
+
+## Notas de contexto por conversación
+- Abre **Notas de contexto de esta conversación** debajo de los controles del chat.
+- Escribe datos de proyecto o preferencias relevantes para ese chat y sal del campo para guardar.
+- Las notas se conservan con la conversación y se incluyen como contexto en solicitudes Gemini, incluso con búsqueda web.
+- No son memoria automática: solo se envían las notas que escribas. No guardes contraseñas ni datos sensibles.
 
 ## Comparar con ChatGPT
 1. Envía una pregunta a Gemini.
