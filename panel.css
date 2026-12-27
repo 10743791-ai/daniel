@@ -31,3 +31,28 @@ button,summary { touch-action: manipulation; }
   .composer-foot { align-items: flex-start; flex-direction: column; }
   .composer-foot .line { width: 100%; }
 }
+
+
+/* Accesibilidad y adaptación de la barra lateral */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #b8a8ff;
+  outline-offset: 2px;
+}
+button, summary { touch-action: manipulation; }
+.messages, .comparisons {
+  scrollbar-width: thin;
+  scrollbar-color: #405274 transparent;
+}
+.bubble { overflow-wrap: anywhere; }
+@media (max-width: 340px) {
+  body { padding: 8px; }
+  .chat-tools { grid-template-columns: 1fr 1fr auto; }
+  .chat-head { flex-wrap: wrap; }
+  .chat-head > div:last-child { width: 100%; }
+  .composer-foot { align-items: flex-start; flex-direction: column; }
+  .composer-foot .line { width: 100%; }
+}
