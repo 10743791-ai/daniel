@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "IA Doble - ChatGPT y Gemini",
+  "version": "1.0.0",
+  "description": "Panel lateral para conversar con Gemini y comparar manualmente con ChatGPT.",
+  "permissions": ["storage", "sidePanel", "tabs", "clipboardWrite"],
+  "host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "action": { "default_title": "Abrir IA Doble" },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js" }
+}
