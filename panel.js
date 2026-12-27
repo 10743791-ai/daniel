@@ -266,7 +266,7 @@ function renderComparisons() {
 
       if (typeof item.analysis === "string" && item.analysis) {
         const analysis = document.createElement("p");
-        analysis.textContent = "ANÁLISIS DE GEMINI:\\n" + item.analysis;
+        analysis.textContent = "ANÁLISIS DE GEMINI:\n" + item.analysis;
         details.append(analysis);
       }
 
@@ -981,7 +981,8 @@ function exportCurrentChat() {
     lines.push(
       "## Comparación", "Pregunta: " + item.question, "",
       "### ChatGPT", item.chatgpt, "",
-      "### Gemini", item.gemini, ""
+      "### Gemini", item.gemini, "",
+      ...(item.analysis ? ["### Análisis de Gemini", item.analysis, ""] : [])
     );
   }
   downloadFile("ia-doble-" + chat.id + ".md", lines.join("\n"), "text/markdown;charset=utf-8");
@@ -1073,6 +1074,7 @@ async function importBackup(file) {
             question: item.question.slice(0, LIMITS.messageChars),
             chatgpt: item.chatgpt.slice(0, LIMITS.messageChars),
             gemini: item.gemini.slice(0, LIMITS.messageChars),
+            analysis: typeof item.analysis === "string" ? item.analysis.slice(0, LIMITS.messageChars) : "",
             date: Number.isFinite(item.date) ? item.date : Date.now()
           });
         }
@@ -1285,6 +1287,7 @@ $("copyGemini").addEventListener("click", () => {
 $("chatgptAnswer").addEventListener("input", updateComparisonControls);
 $("clearComparison").addEventListener("click", () => {
   $("chatgptAnswer").value = "";
+  $("comparisonAnalysis").textContent = "";
   $("compareStatus").textContent = "";
   updateComparisonControls();
 });
@@ -1294,13 +1297,22 @@ $("saveComparison").addEventListener("click", () => {
   const chatgpt = $("chatgptAnswer").value.trim();
   if (!pair || !chatgpt) return;
 
-  state.comparisons.push({
-    id: uid(), chatId: state.activeId,
-    question: pair.question, gemini: pair.answer,
-    chatgpt, date: Date.now()
-  });
-  state.comparisons = state.comparisons.slice(-1000);
+  const existing = state.comparisons.find((item) =>
+    item.chatId === state.activeId && item.question === pair.question &&
+    item.gemini === pair.answer && item.chatgpt === chatgpt
+  );
+  if (existing) {
+    existing.date = Date.now();
+  } else {
+    state.comparisons.push({
+      id: uid(), chatId: state.activeId,
+      question: pair.question, gemini: pair.answer,
+      chatgpt, date: Date.now()
+    });
+    state.comparisons = state.comparisons.slice(-1000);
+  }
   $("chatgptAnswer").value = "";
+  $("comparisonAnalysis").textContent = "";
   $("compareStatus").textContent = "Comparación guardada en este navegador.";
   saveState(true);
   renderComparisons();
