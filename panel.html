@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.2.0</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.2.1</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -17,7 +17,7 @@
 <div class="line"><input id="apiKey" type="password" autocomplete="off" placeholder="Pega tu clave API"><button id="toggleKey" class="secondary small">Ver</button></div>
 <div class="line"><button id="saveKey" class="secondary">Guardar clave</button><button id="forgetKey" class="danger">Borrar clave</button></div>
 <label for="model">Modelo Gemini</label><select id="model" disabled><option value="">Carga los modelos disponibles</option></select>
-<div class="line"><button id="loadModels" class="secondary">↻ Cargar modelos</button><button id="testApi" class="secondary">Validar clave</button></div>
+<div class="line"><button id="loadModels" class="secondary">↻ Cargar modelos</button><button id="testApi" class="secondary">Validar clave</button><button id="testGeneration" class="secondary">Probar respuesta real</button></div>
 <label for="language">Idioma</label><select id="language"><option value="es">Español</option><option value="en">English</option><option value="auto">Detectar idioma</option></select>
 <label for="systemPrompt">Instrucciones personalizadas</label><textarea id="systemPrompt" rows="2" placeholder="Ej.: explica paso a paso y con palabras sencillas."></textarea>
 <label for="maxTokens">Máximo de tokens</label><select id="maxTokens"><option value="1024">1.024 · breve</option><option value="2048" selected>2.048 · equilibrado</option><option value="4096">4.096 · largo</option><option value="8192">8.192 · muy largo</option></select>
