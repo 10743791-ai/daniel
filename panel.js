@@ -559,7 +559,8 @@ async function generateWithGoogleSearch(chat, question, instructions, controller
     body: JSON.stringify({
       model: state.model,
       input: promptParts.join("\n\n"),
-      tools: [{ type: "google_search" }]
+      tools: [{ type: "google_search" }],
+      store: false
     }),
     signal: controller.signal
   });
