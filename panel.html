@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.2.2</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.2.3</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -62,8 +62,10 @@
 <div id="question" class="question">Envía una pregunta a Gemini para empezar.</div>
 <div class="line"><button id="copyQuestion" class="secondary" disabled>Copiar pregunta + abrir</button><button id="copyGemini" class="secondary" disabled>Copiar Gemini</button></div>
 <label for="chatgptAnswer">Pega la respuesta de ChatGPT</label><textarea id="chatgptAnswer" rows="3" placeholder="Pega aquí la respuesta de ChatGPT..."></textarea>
+<div class="line"><button id="analyzeComparison" class="primary" disabled>✦ Analizar diferencias con Gemini</button></div>
+<div id="comparisonAnalysis" class="analysis-output" aria-live="polite"></div>
 <div class="line"><button id="saveComparison" class="primary" disabled>Guardar comparación</button><button id="clearComparison" class="secondary">Limpiar</button></div>
-<div id="compareStatus" class="hint"></div><div id="comparisons" class="comparisons"></div>
+<div id="compareStatus" class="hint" role="status"></div><div id="comparisons" class="comparisons"></div>
 </section></main>
 <section class="card backup"><h2>Copias de seguridad</h2><p class="hint">Exporta o importa chats y comparaciones. La clave API nunca se incluye.</p><div class="line"><button id="backup" class="secondary">Exportar todo</button><button id="import" class="secondary">Importar JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div><button id="deleteAll" class="danger full">Borrar todos los chats</button></section>
 <footer>Gemini usa la API de Google. ChatGPT se abre en otra pestaña.</footer>
