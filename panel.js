@@ -95,7 +95,7 @@ function createChat() {
   state.chats.unshift(chat);
   state.chats = state.chats.slice(0, LIMITS.chats);
   state.activeId = chat.id;
-  $("chatgptAnswer").value = "";
+  clearComparisonDraft();
   saveState();
   renderAll();
   setStatus("Nueva conversación lista.");
@@ -272,6 +272,37 @@ function renderComparisons() {
         analysis.textContent = "ANÁLISIS DE GEMINI:\n" + item.analysis;
       }
 
+      const actions = document.createElement("div");
+      actions.className = "saved-actions";
+
+      const copyAll = document.createElement("button");
+      copyAll.type = "button";
+      copyAll.className = "secondary small";
+      copyAll.textContent = "Copiar comparación";
+      copyAll.disabled = state.busy;
+      copyAll.addEventListener("click", () => {
+        const content = [
+          "PREGUNTA:", item.question,
+          "CHATGPT:", item.chatgpt,
+          "GEMINI:", item.gemini,
+          ...(item.analysis ? ["ANÁLISIS DE GEMINI:", item.analysis] : [])
+        ].join("\n\n");
+        copyText(content, "Comparación copiada.");
+      });
+      actions.append(copyAll);
+
+      if (item.analysis) {
+        const copyAnalysis = document.createElement("button");
+        copyAnalysis.type = "button";
+        copyAnalysis.className = "secondary small";
+        copyAnalysis.textContent = "Copiar análisis";
+        copyAnalysis.disabled = state.busy;
+        copyAnalysis.addEventListener("click", () =>
+          copyText(item.analysis, "Análisis copiado.")
+        );
+        actions.append(copyAnalysis);
+      }
+
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "danger small";
@@ -283,10 +314,11 @@ function renderComparisons() {
         saveState(true);
         renderComparisons();
       });
+      actions.append(remove);
 
       details.append(summary, question, chatgpt, gemini);
       if (analysis) details.append(analysis);
-      details.append(remove);
+      details.append(actions);
       container.append(details);
     });
 }
@@ -300,6 +332,14 @@ function updateComparisonControls() {
   $("copyGemini").disabled = !pair;
   $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
   $("analyzeComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
+  $("copyAnalysis").disabled = state.busy || !$("comparisonAnalysis").textContent.trim();
+}
+
+function clearComparisonDraft() {
+  $("chatgptAnswer").value = "";
+  $("comparisonAnalysis").textContent = "";
+  $("compareStatus").textContent = "";
+  updateComparisonControls();
 }
 
 function syncBusyControls() {
@@ -329,6 +369,7 @@ function syncBusyControls() {
   $("stop").disabled = !disabled;
   $("copyQuestion").disabled = disabled || !lastCompletedPair();
   $("copyGemini").disabled = disabled || !lastCompletedPair();
+  $("copyAnalysis").disabled = disabled || !$("comparisonAnalysis").textContent.trim();
   $("analyzeComparison").disabled = disabled ||
     !lastCompletedPair() || !$("chatgptAnswer").value.trim();
   $("saveComparison").disabled = disabled ||
@@ -1168,6 +1209,7 @@ async function importBackup(file) {
     }
 
     state.activeId = importedChats[0].id;
+    clearComparisonDraft();
     $("model").value = state.model;
     $("language").value = state.language;
     $("systemPrompt").value = state.systemPrompt;
@@ -1189,12 +1231,10 @@ function deleteActiveChat() {
   state.chats = state.chats.filter((item) => item.id !== chat.id);
   state.comparisons = state.comparisons.filter((item) => item.chatId !== chat.id);
   state.activeId = state.chats[0]?.id || null;
-  $("chatgptAnswer").value = "";
-  $("compareStatus").textContent = "";
+  clearComparisonDraft();
   if (!state.activeId) {
     createChat();
   } else {
-    $("chatgptAnswer").value = "";
     saveState(true);
     renderAll();
     setStatus("Conversación eliminada.");
@@ -1210,7 +1250,7 @@ function clearActiveChat() {
   chat.title = "Nuevo chat";
   chat.updated = Date.now();
   state.comparisons = state.comparisons.filter((item) => item.chatId !== chat.id);
-  $("chatgptAnswer").value = "";
+  clearComparisonDraft();
   saveState(true);
   renderAll();
   setStatus("Conversación vaciada.");
@@ -1237,8 +1277,7 @@ $("clearChat").addEventListener("click", clearActiveChat);
 $("sessions").addEventListener("change", () => {
   if (state.busy) return;
   state.activeId = $("sessions").value;
-  $("chatgptAnswer").value = "";
-  $("compareStatus").textContent = "";
+  clearComparisonDraft();
   saveState();
   renderAll();
 });
@@ -1377,13 +1416,14 @@ $("copyGemini").addEventListener("click", () => {
   const pair = lastCompletedPair();
   if (pair) copyText(pair.answer, "Respuesta de Gemini copiada.");
 });
+$("copyAnalysis").addEventListener("click", () => {
+  const analysis = $("comparisonAnalysis").textContent.trim();
+  if (analysis && !state.busy) copyText(analysis, "Análisis copiado.");
+});
 $("chatgptAnswer").addEventListener("input", updateComparisonControls);
 $("clearComparison").addEventListener("click", () => {
   if (state.busy) return;
-  $("chatgptAnswer").value = "";
-  $("comparisonAnalysis").textContent = "";
-  $("compareStatus").textContent = "";
-  updateComparisonControls();
+  clearComparisonDraft();
 });
 $("analyzeComparison").addEventListener("click", analyzeComparison);
 $("saveComparison").addEventListener("click", () => {
