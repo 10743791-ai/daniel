@@ -182,3 +182,20 @@ button { min-height: 30px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Comparación asistida */
+.analysis-output {
+  display: block;
+  margin: 8px 0;
+  padding: 9px;
+  border: 1px solid #51447e;
+  border-radius: 9px;
+  background: #17172b;
+  color: #e8e5ff;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.analysis-output:empty { display: none; }
+#analyzeComparison { width: 100%; }
