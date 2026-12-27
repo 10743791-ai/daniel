@@ -334,7 +334,7 @@ function syncBusyControls() {
   $("saveComparison").disabled = disabled ||
     !lastCompletedPair() || !$("chatgptAnswer").value.trim();
 
-  document.querySelectorAll("[data-prompt]").forEach((control) => {
+  document.querySelectorAll("[data-prompt], #comparisons button").forEach((control) => {
     control.disabled = disabled;
   });
 }
