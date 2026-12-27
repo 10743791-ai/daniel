@@ -436,6 +436,9 @@ async function sendMessage(questionOverride = null, options = {}) {
     renderAll();
     setStatus("Respuesta recibida de " + state.model + ".");
   } catch (error) {
+    if (options.replaceLast === true && !$("prompt").value.trim()) {
+      $("prompt").value = question;
+    }
     if (error.name === "AbortError") {
       setStatus("Consulta detenida o superó el límite de 2 minutos. No se guardó una respuesta incompleta.");
     } else {
