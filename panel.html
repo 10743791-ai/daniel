@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.1.0</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.2.0</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -34,7 +34,28 @@
 <div class="chat-head"><div><h1 id="chatTitle">Nueva conversación</h1><p id="chatMeta" class="muted">Tus chats se guardan en este navegador.</p></div><div class="line"><button id="exportChat" class="secondary small">Exportar</button><button id="clearChat" class="secondary small">Vaciar</button></div></div>
 <div id="messages" class="messages" aria-live="polite"></div>
 <div id="status" class="status" role="status">Configura tu clave API para empezar.</div>
-<div class="composer"><textarea id="prompt" rows="3" placeholder="Escribe tu mensaje para Gemini..."></textarea><div class="composer-foot"><span class="hint">Enter: enviar · Shift+Enter: salto de línea</span><div class="line"><button id="stop" class="danger small" disabled>Detener</button><button id="send" class="primary">Enviar ↑</button></div></div></div>
+<div class="composer">
+<div class="composer-options">
+<label class="check-option"><input id="webSearch" type="checkbox"> Buscar en la web con Google</label>
+<span class="hint">La búsqueda puede depender del modelo, la cuenta y la cuota de Google.</span>
+</div>
+<div class="attachments-toolbar">
+<input id="fileInput" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.xml,.log">
+<button id="attachFiles" class="secondary small" type="button">＋ Adjuntar archivos</button>
+<span id="attachmentCount" class="hint">Sin archivos adjuntos</span>
+</div>
+<div id="attachmentList" class="attachment-list"></div>
+<textarea id="prompt" rows="3" placeholder="Escribe tu mensaje para Gemini..."></textarea>
+<div class="composer-foot">
+<div class="line voice-tools">
+<button id="voiceDictation" class="secondary small" type="button">🎤 Dictar</button>
+<button id="stopSpeech" class="secondary small" type="button">■ Detener voz</button>
+</div>
+<div class="composer-foot-bottom">
+<span class="hint">Enter: enviar · Shift+Enter: salto de línea</span>
+<div class="line"><button id="stop" class="danger small" disabled>Detener</button><button id="send" class="primary">Enviar ↑</button></div>
+</div>
+</div></div>
 <div class="suggestions"><button data-prompt="Explícame esto paso a paso y con palabras sencillas: ">Explicar</button><button data-prompt="Ayúdame a crear este proyecto desde cero: ">Crear proyecto</button><button data-prompt="Revisa este código y propón mejoras: ">Revisar código</button></div>
 <section class="compare">
 <h2>Comparar con ChatGPT</h2><p class="muted">El intercambio con ChatGPT es manual; no se accede automáticamente a sus chats.</p>
