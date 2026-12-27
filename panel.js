@@ -264,6 +264,12 @@ function renderComparisons() {
       const gemini = document.createElement("p");
       gemini.textContent = "GEMINI:\n" + item.gemini;
 
+      if (typeof item.analysis === "string" && item.analysis) {
+        const analysis = document.createElement("p");
+        analysis.textContent = "ANÁLISIS DE GEMINI:\\n" + item.analysis;
+        details.append(analysis);
+      }
+
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "danger small";
@@ -286,7 +292,8 @@ function updateComparisonControls() {
     : "Envía una pregunta a Gemini para empezar.";
   $("copyQuestion").disabled = !pair;
   $("copyGemini").disabled = !pair;
-  $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim();
+  $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
+  $("analyzeComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
 }
 
 function renderAll() {
@@ -851,6 +858,99 @@ function regenerateLastAnswer() {
   sendMessage(pair.question, { replaceLast: true });
 }
 
+async function analyzeComparison() {
+  const pair = lastCompletedPair();
+  const chatgpt = $("chatgptAnswer").value.trim();
+  if (!pair || !chatgpt || state.busy) return;
+  if (!getKey()) {
+    $("settings").open = true;
+    $("compareStatus").textContent = "Configura primero tu clave API de Gemini.";
+    return;
+  }
+  if (!state.model) {
+    $("settings").open = true;
+    $("compareStatus").textContent = "Carga y selecciona un modelo Gemini.";
+    return;
+  }
+
+  const button = $("analyzeComparison");
+  const output = $("comparisonAnalysis");
+  button.disabled = true;
+  state.busy = true;
+  $("send").disabled = true;
+  $("stop").disabled = false;
+  state.controller = new AbortController();
+  const controller = state.controller;
+  const timeoutId = setTimeout(() => controller.abort(), 120000);
+  $("compareStatus").textContent = "Gemini está analizando las dos respuestas...";
+  output.textContent = "";
+
+  const prompt = [
+    "Actúa como revisor neutral de dos respuestas de IA.",
+    "Compara únicamente el contenido proporcionado. No inventes verificaciones externas ni presentes una respuesta como verdadera solo por sonar segura.",
+    "Responde en español claro con estas secciones: 1) Coincidencias, 2) Diferencias importantes, 3) Posibles errores o afirmaciones sin respaldo, 4) Qué falta comprobar, 5) Conclusión equilibrada.",
+    "Si no hay información suficiente para decidir cuál es correcta, dilo expresamente. Señala si ambas respuestas pueden estar equivocadas.",
+    "PREGUNTA DEL USUARIO:\n" + pair.question,
+    "RESPUESTA DE GEMINI:\n" + pair.answer,
+    "RESPUESTA DE CHATGPT:\n" + chatgpt
+  ].join("\n\n");
+
+  try {
+    const response = await apiRequest(
+      "models/" + encodeURIComponent(state.model) + ":generateContent",
+      {
+        method: "POST",
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: Math.min(state.maxTokens, 2048), temperature: 0.2 }
+        })
+      }
+    );
+    const analysis = (response.candidates?.[0]?.content?.parts || [])
+      .map((part) => part.text || "")
+      .join("\n")
+      .trim();
+    if (!analysis) throw new Error("Gemini no devolvió un análisis de texto.");
+
+    const existing = state.comparisons.find((item) =>
+      item.chatId === state.activeId &&
+      item.question === pair.question &&
+      item.gemini === pair.answer &&
+      item.chatgpt === chatgpt
+    );
+    if (existing) {
+      existing.analysis = analysis;
+      existing.date = Date.now();
+    } else {
+      state.comparisons.push({
+        id: uid(), chatId: state.activeId,
+        question: pair.question, gemini: pair.answer, chatgpt,
+        analysis, date: Date.now()
+      });
+      state.comparisons = state.comparisons.slice(-1000);
+    }
+
+    output.textContent = analysis;
+    $("compareStatus").textContent = "Análisis terminado y guardado en esta comparación.";
+    saveState(true);
+    renderComparisons();
+  } catch (error) {
+    $("compareStatus").textContent = error.name === "AbortError"
+      ? "Análisis detenido o agotó el tiempo de espera."
+      : "No se pudo analizar: " + error.message;
+  } finally {
+    clearTimeout(timeoutId);
+    state.busy = false;
+    state.controller = null;
+    $("send").disabled = false;
+    $("stop").disabled = true;
+    $("prompt").disabled = false;
+    $("attachFiles").disabled = false;
+    updateComparisonControls();
+  }
+}
+
 function downloadFile(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement("a");
@@ -1188,6 +1288,7 @@ $("clearComparison").addEventListener("click", () => {
   $("compareStatus").textContent = "";
   updateComparisonControls();
 });
+$("analyzeComparison").addEventListener("click", analyzeComparison);
 $("saveComparison").addEventListener("click", () => {
   const pair = lastCompletedPair();
   const chatgpt = $("chatgptAnswer").value.trim();
