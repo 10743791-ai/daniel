@@ -610,6 +610,8 @@ function deleteActiveChat() {
   state.chats = state.chats.filter((item) => item.id !== chat.id);
   state.comparisons = state.comparisons.filter((item) => item.chatId !== chat.id);
   state.activeId = state.chats[0]?.id || null;
+  $("chatgptAnswer").value = "";
+  $("compareStatus").textContent = "";
   if (!state.activeId) {
     createChat();
   } else {
