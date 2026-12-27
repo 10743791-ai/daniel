@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.2.8</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.3.1</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -32,6 +32,7 @@
 </section>
 <main class="card main">
 <div class="chat-head"><div><h1 id="chatTitle">Nueva conversación</h1><p id="chatMeta" class="muted">Tus chats se guardan en este navegador.</p></div><div class="line"><button id="exportChat" class="secondary small">Exportar</button><button id="clearChat" class="secondary small">Vaciar</button></div></div>
+<details class="memory-panel"><summary>🧠 Notas de contexto de esta conversación</summary><p class="hint">Guarda datos útiles para este chat. Se enviarán a Gemini junto con tus preguntas. No escribas contraseñas ni datos sensibles.</p><textarea id="chatMemory" rows="3" maxlength="4000" placeholder="Ej.: Estoy creando un juego de Roblox con tiendas, zonas y monedas. Prefiero instrucciones paso a paso."></textarea><span class="hint">Máximo 4.000 caracteres · Guardado local en este navegador.</span></details>
 <div id="messages" class="messages" aria-live="polite"></div>
 <div id="status" class="status" role="status">Configura tu clave API para empezar.</div>
 <div class="composer">
