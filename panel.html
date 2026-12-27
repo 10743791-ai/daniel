@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IA Doble</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <div><div class="brand">✦ IA Doble <small>1.0</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
+</header>
+<section class="card settings">
+<details id="settings"><summary>⚙ Ajustes y conexión</summary>
+<label for="apiKey">Clave API de Google AI Studio</label>
+<div class="line"><input id="apiKey" type="password" autocomplete="off" placeholder="Pega tu clave API"><button id="toggleKey" class="secondary small">Ver</button></div>
+<div class="line"><button id="saveKey" class="secondary">Guardar clave</button><button id="forgetKey" class="danger">Borrar clave</button></div>
+<label for="model">Modelo Gemini</label><select id="model" disabled><option value="">Carga los modelos disponibles</option></select>
+<div class="line"><button id="loadModels" class="secondary">↻ Cargar modelos</button><button id="testApi" class="secondary">Probar API</button></div>
+<label for="language">Idioma</label><select id="language"><option value="es">Español</option><option value="en">English</option><option value="auto">Detectar idioma</option></select>
+<label for="systemPrompt">Instrucciones personalizadas</label><textarea id="systemPrompt" rows="2" placeholder="Ej.: explica paso a paso y con palabras sencillas."></textarea>
+<label for="maxTokens">Máximo de tokens</label><select id="maxTokens"><option value="1024">1.024 · breve</option><option value="2048" selected>2.048 · equilibrado</option><option value="4096">4.096 · largo</option><option value="8192">8.192 · muy largo</option></select>
+<p class="hint">La clave se guarda en este perfil de Edge. No la compartas.</p>
+</details></section>
+<section class="chat-tools">
+<input id="searchChats" type="search" placeholder="Buscar chats...">
+<select id="sessions" aria-label="Conversaciones"></select>
+<button id="newChat" class="primary small" title="Nuevo chat">＋</button>
+<button id="renameChat" class="secondary small" title="Renombrar">✎</button>
+<button id="deleteChat" class="danger small" title="Eliminar">🗑</button>
+</section>
+<main class="card main">
+<div class="chat-head"><div><h1 id="chatTitle">Nueva conversación</h1><p id="chatMeta" class="muted">Tus chats se guardan en este navegador.</p></div><div class="line"><button id="exportChat" class="secondary small">Exportar</button><button id="clearChat" class="secondary small">Vaciar</button></div></div>
+<div id="messages" class="messages" aria-live="polite"></div>
+<div id="status" class="status" role="status">Configura tu clave API para empezar.</div>
+<div class="composer"><textarea id="prompt" rows="3" placeholder="Escribe tu mensaje para Gemini..."></textarea><div class="composer-foot"><span class="hint">Enter: enviar · Shift+Enter: salto de línea</span><div class="line"><button id="stop" class="danger small" disabled>Detener</button><button id="send" class="primary">Enviar ↑</button></div></div></div>
+<div class="suggestions"><button data-prompt="Explícame esto paso a paso y con palabras sencillas: ">Explicar</button><button data-prompt="Ayúdame a crear este proyecto desde cero: ">Crear proyecto</button><button data-prompt="Revisa este código y propón mejoras: ">Revisar código</button></div>
+<section class="compare">
+<h2>Comparar con ChatGPT</h2><p class="muted">El intercambio con ChatGPT es manual; no se accede automáticamente a sus chats.</p>
+<div id="question" class="question">Envía una pregunta a Gemini para empezar.</div>
+<div class="line"><button id="copyQuestion" class="secondary" disabled>Copiar pregunta + abrir</button><button id="copyGemini" class="secondary" disabled>Copiar Gemini</button></div>
+<label for="chatgptAnswer">Pega la respuesta de ChatGPT</label><textarea id="chatgptAnswer" rows="3" placeholder="Pega aquí la respuesta de ChatGPT..."></textarea>
+<div class="line"><button id="saveComparison" class="primary" disabled>Guardar comparación</button><button id="clearComparison" class="secondary">Limpiar</button></div>
+<div id="compareStatus" class="hint"></div><div id="comparisons" class="comparisons"></div>
+</section></main>
+<section class="card backup"><h2>Copias de seguridad</h2><p class="hint">Exporta o importa chats y comparaciones. La clave API nunca se incluye.</p><div class="line"><button id="backup" class="secondary">Exportar todo</button><button id="import" class="secondary">Importar JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div><button id="deleteAll" class="danger full">Borrar todos los chats</button></section>
+<footer>Gemini usa la API de Google. ChatGPT se abre en otra pestaña.</footer>
+<script src="panel.js"></script>
+</body></html>
