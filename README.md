@@ -2,7 +2,7 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.2.0
+## Funciones de la versión 1.2.1
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar.
@@ -31,7 +31,7 @@ Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utili
 4. Pulsa **Cargar modelos** y selecciona uno disponible.
 5. Envía una pregunta normal para probar la generación.
 
-El botón **Validar clave** consulta el catálogo de modelos; no genera una respuesta ni verifica que exista cuota de generación.
+El botón **Validar clave** consulta el catálogo de modelos. El botón **Probar respuesta real** envía una solicitud pequeña de generación para comprobar clave, modelo y cuota; no guarda el resultado en el historial.
 
 ## Buscar en la web
 1. Activa **Buscar en la web con Google** encima del cuadro de mensaje.
