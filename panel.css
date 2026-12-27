@@ -56,3 +56,120 @@ button, summary { touch-action: manipulation; }
   .composer-foot { align-items: flex-start; flex-direction: column; }
   .composer-foot .line { width: 100%; }
 }
+
+
+/* Búsqueda web, adjuntos y voz */
+.composer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 0 8px;
+}
+.check-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 11px;
+  color: #e1e8f8;
+}
+.check-option input {
+  width: auto;
+  accent-color: var(--purple);
+}
+.attachments-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px;
+}
+.attachments-toolbar .hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 7px;
+}
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  border: 1px solid #405274;
+  border-radius: 20px;
+  padding: 4px 8px;
+  background: #1b2941;
+  color: #e0e8f8;
+  font-size: 10px;
+}
+.attachment-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+.attachment-chip button {
+  padding: 0 2px;
+  color: #ffdce4;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+}
+.composer-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.composer-foot-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.composer-foot-bottom .hint {
+  flex: 1;
+}
+.voice-tools {
+  margin: 0;
+}
+.bubble-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #435575;
+}
+.bubble-sources strong {
+  color: #cbbfff;
+  font-size: 10px;
+}
+.bubble-sources a {
+  color: #b7d0ff;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+.bubble-actions button {
+  margin-right: 2px;
+}
+@media (max-width: 340px) {
+  .attachments-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .composer-foot-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .voice-tools {
+    width: 100%;
+  }
+  .voice-tools button {
+    flex: 1;
+  }
+}
