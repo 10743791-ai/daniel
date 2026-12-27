@@ -7,6 +7,8 @@ Extensión de Microsoft Edge Manifest V3. Abre Gemini en un panel lateral y perm
 - Descubrimiento paginado de modelos y filtro por el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar de chat, renombrar, vaciar y eliminar.
 - Historial local y contexto limitado a los últimos 40 mensajes.
+- Limpieza del campo de comparación al cambiar o eliminar conversaciones para evitar mezclar respuestas de chats distintos.
+- GitHub Actions comprueba la sintaxis y estructura del proyecto y genera un ZIP instalable como artefacto.
 - Regenerar la última respuesta sin borrar la respuesta anterior si falla el nuevo intento.
 - Detener una consulta y límite de espera de dos minutos.
 - Copiar mensajes, exportar chats a Markdown y guardar comparaciones.
