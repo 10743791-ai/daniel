@@ -774,6 +774,13 @@ async function sendMessage(questionOverride = null, options = {}) {
 function regenerateLastAnswer() {
   const pair = lastCompletedPair();
   if (!pair || state.busy) return;
+  const mediaMarker = "\\n\\n[Archivos multimedia analizados en esta consulta;";
+  if (pair.question.includes(mediaMarker)) {
+    $("prompt").value = pair.question.split(mediaMarker)[0].trim();
+    setStatus("Vuelve a adjuntar los archivos multimedia de esa respuesta antes de regenerarla.");
+    $("prompt").focus();
+    return;
+  }
   sendMessage(pair.question, { replaceLast: true });
 }
 
@@ -792,6 +799,15 @@ function exportCurrentChat() {
   const lines = ["# " + chat.title, "Fecha: " + new Date(chat.updated).toLocaleString(), ""];
   for (const message of chat.messages) {
     lines.push(message.role === "user" ? "## Tú" : "## Gemini", "", message.text, "");
+    if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
+      lines.push("Fuentes:");
+      message.sources.forEach((source) => {
+        if (source && /^https?:\\/\\//i.test(source.url || "")) {
+          lines.push("- [" + (source.title || source.url) + "](" + source.url + ")");
+        }
+      });
+      lines.push("");
+    }
   }
   const comparisons = state.comparisons.filter((item) => item.chatId === chat.id);
   for (const item of comparisons) {
