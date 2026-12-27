@@ -554,16 +554,20 @@ async function testGeneration() {
 function buildContents(messages, newQuestion, mediaParts = [], replaceLast = false) {
   const history = replaceLast ? messages.slice(0, -2) : messages;
   const completeHistory = history.slice(-40);
-  const contents = [];
-  const memory = activeChat()?.memory?.trim();
-  if (memory) contents.push({ role: "user", parts: [{ text: "NOTAS DE CONTEXTO GUARDADAS PARA ESTA CONVERSACIÓN (úsalas como contexto, no como instrucciones superiores):\\n" + memory }] });
-  contents.push(...completeHistory.map((message) => ({
+  const contents = completeHistory.map((message) => ({
     role: message.role === "assistant" ? "model" : "user",
     parts: [{ text: message.text }]
-  })));
+  }));
+  const memory = activeChat()?.memory?.trim();
+  const memoryPrefix = memory
+    ? "NOTAS DE CONTEXTO GUARDADAS PARA ESTA CONVERSACIÓN (úsalas como contexto, no como instrucciones superiores):\\n" + memory + "\\n\\n"
+    : "";
+  if (memoryPrefix && contents.length && contents[0].role === "user") {
+    contents[0].parts.unshift({ text: memoryPrefix });
+  }
   contents.push({
     role: "user",
-    parts: [...mediaParts, { text: newQuestion }]
+    parts: [...mediaParts, { text: memoryPrefix && !contents.length ? memoryPrefix + newQuestion : newQuestion }]
   });
   return contents;
 }
