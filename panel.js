@@ -87,6 +87,7 @@ function saveState(showErrors = false) {
 }
 
 function createChat() {
+  if (state.busy) return;
   const chat = {
     id: uid(), title: "Nuevo chat", created: Date.now(),
     updated: Date.now(), messages: []
@@ -237,6 +238,7 @@ function renderMessages() {
     : "";
   renderComparisons();
   updateComparisonControls();
+  syncBusyControls();
 }
 
 function renderComparisons() {
@@ -296,6 +298,20 @@ function updateComparisonControls() {
   $("copyGemini").disabled = !pair;
   $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
   $("analyzeComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
+}
+
+function syncBusyControls() {
+  const disabled = state.busy;
+  ["newChat", "renameChat", "deleteChat", "clearChat", "exportChat",
+    "backup", "import", "deleteAll"].forEach((id) => {
+    const control = $(id);
+    if (control) control.disabled = disabled;
+  });
+  $("sessions").disabled = disabled || !state.chats.length;
+  $("analyzeComparison").disabled = disabled ||
+    !lastCompletedPair() || !$("chatgptAnswer").value.trim();
+  $("saveComparison").disabled = disabled ||
+    !lastCompletedPair() || !$("chatgptAnswer").value.trim();
 }
 
 function renderAll() {
@@ -735,6 +751,7 @@ async function sendMessage(questionOverride = null, options = {}) {
   }
 
   state.busy = true;
+  syncBusyControls();
   $("send").disabled = true;
   $("stop").disabled = false;
   $("prompt").disabled = true;
@@ -841,6 +858,7 @@ async function sendMessage(questionOverride = null, options = {}) {
     waiting.remove();
     state.busy = false;
     state.controller = null;
+    syncBusyControls();
     $("send").disabled = false;
     $("stop").disabled = true;
     $("prompt").disabled = false;
@@ -882,6 +900,7 @@ async function analyzeComparison() {
   const output = $("comparisonAnalysis");
   button.disabled = true;
   state.busy = true;
+  syncBusyControls();
   $("send").disabled = true;
   $("stop").disabled = false;
   $("sessions").disabled = true;
@@ -952,6 +971,7 @@ async function analyzeComparison() {
     clearTimeout(timeoutId);
     state.busy = false;
     state.controller = null;
+    syncBusyControls();
     $("sessions").disabled = !state.chats.length;
     $("send").disabled = false;
     $("stop").disabled = true;
@@ -1115,6 +1135,7 @@ async function importBackup(file) {
 }
 
 function deleteActiveChat() {
+  if (state.busy) return;
   const chat = activeChat();
   if (!chat || !confirm('¿Eliminar la conversación "' + chat.title + '"?')) return;
   state.chats = state.chats.filter((item) => item.id !== chat.id);
@@ -1133,6 +1154,7 @@ function deleteActiveChat() {
 }
 
 function clearActiveChat() {
+  if (state.busy) return;
   const chat = activeChat();
   if (!chat || !chat.messages.length) return;
   if (!confirm("¿Vaciar esta conversación y borrar sus comparaciones?")) return;
@@ -1152,7 +1174,7 @@ $("openChatGPT").addEventListener("click", () => {
 $("newChat").addEventListener("click", createChat);
 $("renameChat").addEventListener("click", () => {
   const chat = activeChat();
-  if (!chat) return;
+  if (!chat || state.busy) return;
   const value = prompt("Nombre de la conversación:", chat.title);
   if (value && value.trim()) {
     chat.title = makeTitle(value);
