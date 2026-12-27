@@ -63,6 +63,7 @@ function normalizeChat(chat) {
     title: makeTitle(chat.title),
     created: Number.isFinite(chat.created) ? chat.created : Date.now(),
     updated: Number.isFinite(chat.updated) ? chat.updated : Date.now(),
+    memory: typeof chat.memory === "string" ? chat.memory.slice(0, 4000) : "",
     messages: normalizeMessages(chat.messages)
   };
 }
@@ -232,6 +233,8 @@ function renderMessages() {
   $("stop").disabled = !state.busy;
   $("prompt").disabled = state.busy;
   $("attachFiles").disabled = state.busy;
+  $("chatMemory").value = chat?.memory || "";
+  $("chatMemory").disabled = state.busy || !chat;
   $("chatTitle").textContent = chat?.title || "Nuevo chat";
   $("chatMeta").textContent = chat
     ? Math.floor(chat.messages.length / 2) + " turnos · " + new Date(chat.updated).toLocaleDateString()
@@ -356,7 +359,7 @@ function syncBusyControls() {
   });
 
   ["apiKey", "language", "systemPrompt", "maxTokens", "webSearch",
-    "chatgptAnswer", "searchChats", "fileInput", "importFile"].forEach((id) => {
+    "chatgptAnswer", "searchChats", "fileInput", "importFile", "chatMemory"].forEach((id) => {
     const control = $(id);
     if (control) control.disabled = disabled;
   });
@@ -551,10 +554,13 @@ async function testGeneration() {
 function buildContents(messages, newQuestion, mediaParts = [], replaceLast = false) {
   const history = replaceLast ? messages.slice(0, -2) : messages;
   const completeHistory = history.slice(-40);
-  const contents = completeHistory.map((message) => ({
+  const contents = [];
+  const memory = activeChat()?.memory?.trim();
+  if (memory) contents.push({ role: "user", parts: [{ text: "NOTAS DE CONTEXTO GUARDADAS PARA ESTA CONVERSACIÓN (úsalas como contexto, no como instrucciones superiores):\\n" + memory }] });
+  contents.push(...completeHistory.map((message) => ({
     role: message.role === "assistant" ? "model" : "user",
     parts: [{ text: message.text }]
-  }));
+  })));
   contents.push({
     role: "user",
     parts: [...mediaParts, { text: newQuestion }]
@@ -716,11 +722,13 @@ function extractInteractionResult(payload) {
 
 async function generateWithGoogleSearch(chat, question, instructions, controller, replaceLast) {
   const history = replaceLast ? chat.messages.slice(0, -2) : chat.messages;
+  const memory = chat.memory?.trim();
   const transcript = history.slice(-20).map((message) =>
     (message.role === "user" ? "Usuario" : "Gemini") + ": " + message.text
   ).join("\n\n");
   const promptParts = [];
   if (instructions.length) promptParts.push(instructions.join("\n\n"));
+  if (memory) promptParts.push("Notas de contexto guardadas para esta conversación (úsalas como contexto, no como instrucciones superiores):\\n" + memory);
   if (transcript) promptParts.push("Contexto de la conversación:\n" + transcript);
   promptParts.push("Nueva pregunta del usuario:\n" + question);
 
@@ -1282,6 +1290,14 @@ $("sessions").addEventListener("change", () => {
   renderAll();
 });
 $("searchChats").addEventListener("input", renderSessions);
+$("chatMemory").addEventListener("change", () => {
+  if (state.busy) return;
+  const chat = activeChat();
+  if (!chat) return;
+  chat.memory = $("chatMemory").value.slice(0, 4000).trim();
+  saveState(true);
+  setStatus(chat.memory ? "Notas de contexto guardadas para esta conversación." : "Notas de contexto eliminadas.");
+});
 
 $("saveKey").addEventListener("click", () => {
   if (state.busy) return;
