@@ -103,16 +103,23 @@ function createChat() {
 }
 
 function renderSessions() {
-  const query = $("searchChats").value.trim().toLowerCase();
+  const terms = $("searchChats").value.trim().toLocaleLowerCase().split(/\\s+/).filter(Boolean);
   const select = $("sessions");
-  const matching = state.chats.filter((chat) =>
-    chat.title.toLowerCase().includes(query) ||
-    chat.messages.some((message) => message.text.toLowerCase().includes(query))
-  );
+  const matching = state.chats.filter((chat) => {
+    const searchable = [
+      chat.title,
+      chat.memory || "",
+      ...chat.messages.map((message) => message.text)
+    ].join("\\n").toLocaleLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  });
 
   select.replaceChildren();
   for (const chat of matching) {
-    select.add(new Option(chat.title, chat.id));
+    const noteMatch = terms.length > 0 && terms.every((term) =>
+      (chat.memory || "").toLocaleLowerCase().includes(term)
+    );
+    select.add(new Option(chat.title + (noteMatch ? " · notas" : ""), chat.id));
   }
 
   const current = activeChat();
