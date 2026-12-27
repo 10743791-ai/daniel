@@ -650,15 +650,23 @@ async function sendMessage(questionOverride = null, options = {}) {
     return;
   }
 
+  const useSearch = $("webSearch").checked;
+  const filesToSend = state.attachments.slice();
+  if (useSearch && filesToSend.length) {
+    setStatus("Para usar Google Search, quita primero los archivos adjuntos. Puedes hacer esas consultas por separado.");
+    return;
+  }
+
   state.busy = true;
   $("send").disabled = true;
   $("stop").disabled = false;
   $("prompt").disabled = true;
-  setStatus("Gemini está generando la respuesta...");
+  $("attachFiles").disabled = true;
+  setStatus(useSearch ? "Gemini está buscando en Google y preparando la respuesta..." : "Gemini está generando la respuesta...");
 
   const waiting = document.createElement("div");
   waiting.className = "bubble assistant";
-  waiting.textContent = "Gemini está escribiendo...";
+  waiting.textContent = useSearch ? "Buscando información en la web..." : "Gemini está escribiendo...";
   $("messages").append(waiting);
 
   const controller = new AbortController();
@@ -671,48 +679,77 @@ async function sendMessage(questionOverride = null, options = {}) {
     if (state.language === "en") instructions.push("Respond in clear, natural English.");
     if (state.systemPrompt.trim()) instructions.push(state.systemPrompt.trim());
 
-    const requestBody = {
-      contents: buildContents(chat.messages, question, options.replaceLast === true),
-      generationConfig: { maxOutputTokens: state.maxTokens }
-    };
-    if (instructions.length) {
-      requestBody.systemInstruction = { parts: [{ text: instructions.join("\n\n") }] };
-    }
+    let answer = "";
+    let sources = [];
+    let savedQuestion = question;
 
-    const response = await apiRequest(
-      "models/" + encodeURIComponent(state.model) + ":generateContent",
-      {
-        method: "POST",
-        body: JSON.stringify(requestBody),
-        signal: controller.signal
+    if (useSearch) {
+      const result = await generateWithGoogleSearch(
+        chat, question, instructions, controller, options.replaceLast === true
+      );
+      answer = result.text;
+      sources = result.sources;
+    } else {
+      const prepared = await prepareAttachments(filesToSend);
+      const promptForModel = question + prepared.textAppend;
+      savedQuestion = promptForModel + prepared.mediaMarker;
+
+      const requestBody = {
+        contents: buildContents(
+          chat.messages,
+          promptForModel,
+          prepared.mediaParts,
+          options.replaceLast === true
+        ),
+        generationConfig: { maxOutputTokens: state.maxTokens }
+      };
+      if (instructions.length) {
+        requestBody.systemInstruction = { parts: [{ text: instructions.join("\n\n") }] };
       }
-    );
 
-    const answer = (response.candidates?.[0]?.content?.parts || [])
-      .map((part) => part.text || "")
-      .join("\n")
-      .trim();
+      const response = await apiRequest(
+        "models/" + encodeURIComponent(state.model) + ":generateContent",
+        {
+          method: "POST",
+          body: JSON.stringify(requestBody),
+          signal: controller.signal
+        }
+      );
 
-    if (!answer) {
-      const reason = response.promptFeedback?.blockReason ||
-        response.candidates?.[0]?.finishReason || "sin detalle";
-      throw new Error("Gemini no devolvió texto (" + reason + ").");
+      answer = (response.candidates?.[0]?.content?.parts || [])
+        .map((part) => part.text || "")
+        .join("\n")
+        .trim();
+
+      if (!answer) {
+        const reason = response.promptFeedback?.blockReason ||
+          response.candidates?.[0]?.finishReason || "sin detalle";
+        throw new Error("Gemini no devolvió texto (" + reason + ").");
+      }
     }
+
+    if (!answer) throw new Error("Gemini no devolvió una respuesta de texto.");
 
     if (options.replaceLast === true) chat.messages.splice(-2, 2);
     chat.messages.push(
-      { role: "user", text: question },
-      { role: "assistant", text: answer }
+      { role: "user", text: savedQuestion },
+      { role: "assistant", text: answer, sources }
     );
     chat.updated = Date.now();
     if (chat.messages.length === 2 && chat.title === "Nuevo chat") {
       chat.title = makeTitle(question);
     }
 
+    if (filesToSend.length) {
+      state.attachments = state.attachments.filter((file) => !filesToSend.includes(file));
+      renderAttachments();
+    }
     if (options.clearComposer === true) $("prompt").value = "";
     saveState(true);
     renderAll();
-    setStatus("Respuesta recibida de " + state.model + ".");
+    setStatus(useSearch
+      ? "Respuesta con Google Search recibida. Fuentes: " + sources.length + "."
+      : "Respuesta recibida de " + state.model + ".");
   } catch (error) {
     if (options.replaceLast === true && !$("prompt").value.trim()) {
       $("prompt").value = question;
@@ -720,7 +757,7 @@ async function sendMessage(questionOverride = null, options = {}) {
     if (error.name === "AbortError") {
       setStatus("Consulta detenida o superó el límite de 2 minutos. No se guardó una respuesta incompleta.");
     } else {
-      setStatus("Gemini no pudo responder: " + error.message + " La pregunta sigue en el cuadro para reintentar.");
+      setStatus("Gemini no pudo responder: " + error.message + " La pregunta y los archivos siguen disponibles para reintentar.");
     }
   } finally {
     clearTimeout(timeoutId);
@@ -730,6 +767,7 @@ async function sendMessage(questionOverride = null, options = {}) {
     $("send").disabled = false;
     $("stop").disabled = true;
     $("prompt").disabled = false;
+    $("attachFiles").disabled = false;
     renderMessages();
   }
 }
