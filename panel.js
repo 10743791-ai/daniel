@@ -802,7 +802,7 @@ function exportCurrentChat() {
     if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
       lines.push("Fuentes:");
       message.sources.forEach((source) => {
-        if (source && /^https?:\\/\\//i.test(source.url || "")) {
+        if (source && /^https?:\/\//i.test(source.url || "")) {
           lines.push("- [" + (source.title || source.url) + "](" + source.url + ")");
         }
       });
