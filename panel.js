@@ -1390,9 +1390,10 @@ window.addEventListener("pagehide", () => {
 
 $("send").addEventListener("click", () => sendMessage(null, { clearComposer: true }));
 $("prompt").addEventListener("keydown", (event) => {
+  if (event.isComposing || event.keyCode === 229 || event.repeat) return;
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
-    sendMessage(null, { clearComposer: true });
+    if (!state.busy) sendMessage(null, { clearComposer: true });
   }
 });
 $("stop").addEventListener("click", () => {
