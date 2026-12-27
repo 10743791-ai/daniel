@@ -368,13 +368,18 @@ async function apiRequest(path, options = {}) {
 }
 
 async function loadModels() {
+  if (state.busy) return false;
   if (!getKey()) {
     $("settings").open = true;
     setStatus("Pega y guarda primero tu clave API.");
     return false;
   }
 
-  $("loadModels").disabled = true;
+  const controller = new AbortController();
+  state.busy = true;
+  state.controller = controller;
+  const timeoutId = setTimeout(() => controller.abort("timeout"), 60000);
+  syncBusyControls();
   setStatus("Buscando modelos compatibles con generateContent...");
 
   try {
@@ -385,7 +390,7 @@ async function loadModels() {
       const query = pageToken
         ? "models?pageSize=100&pageToken=" + encodeURIComponent(pageToken)
         : "models?pageSize=100";
-      const data = await apiRequest(query);
+      const data = await apiRequest(query, { signal: controller.signal });
       models.push(...(data.models || []));
       pageToken = data.nextPageToken || "";
       if (!pageToken) break;
@@ -420,15 +425,21 @@ async function loadModels() {
     if (!found) state.model = compatible[0].name.replace(/^models\//, "");
 
     select.value = state.model;
-    select.disabled = false;
     saveState(true);
     setStatus(compatible.length + " modelos compatibles encontrados. Seleccionado: " + state.model + ".");
     return true;
   } catch (error) {
-    setStatus("No se pudieron cargar los modelos: " + error.message);
+    setStatus(error.name === "AbortError" || controller.signal.aborted
+      ? "Carga de modelos detenida o superó 60 segundos."
+      : "No se pudieron cargar los modelos: " + error.message);
     return false;
   } finally {
-    $("loadModels").disabled = false;
+    clearTimeout(timeoutId);
+    if (state.controller === controller) {
+      state.controller = null;
+      state.busy = false;
+      syncBusyControls();
+    }
   }
 }
 
@@ -440,6 +451,7 @@ async function validateApi() {
 }
 
 async function testGeneration() {
+  if (state.busy) return;
   if (!getKey()) {
     $("settings").open = true;
     setStatus("Pega primero tu clave API de Google AI Studio.");
@@ -449,11 +461,14 @@ async function testGeneration() {
     setStatus("Carga y selecciona primero un modelo Gemini.");
     return;
   }
-  const button = $("testGeneration");
-  button.disabled = true;
-  setStatus("Probando una generación real con Gemini...");
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  state.busy = true;
+  state.controller = controller;
+  const timeoutId = setTimeout(() => controller.abort("timeout"), 30000);
+  syncBusyControls();
+  setStatus("Probando una generación real con Gemini...");
+
   try {
     const result = await apiRequest(
       "models/" + encodeURIComponent(state.model) + ":generateContent",
@@ -475,14 +490,20 @@ async function testGeneration() {
     }
     setStatus("Prueba real correcta. Gemini respondió: " + text.slice(0, 160));
   } catch (error) {
-    if (error.name === "AbortError") {
-      setStatus("La prueba tardó más de 30 segundos. Comprueba conexión y cuota.");
+    if (controller.signal.aborted && controller.signal.reason === "timeout") {
+      setStatus("La prueba superó 30 segundos. Comprueba conexión y cuota.");
+    } else if (error.name === "AbortError" || controller.signal.aborted) {
+      setStatus("Prueba real detenida. No se guardó ninguna respuesta.");
     } else {
       setStatus("La prueba real falló: " + error.message);
     }
   } finally {
     clearTimeout(timeoutId);
-    button.disabled = false;
+    if (state.controller === controller) {
+      state.controller = null;
+      state.busy = false;
+      syncBusyControls();
+    }
   }
 }
 
