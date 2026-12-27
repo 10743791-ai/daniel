@@ -276,7 +276,9 @@ function renderComparisons() {
       remove.type = "button";
       remove.className = "danger small";
       remove.textContent = "Eliminar comparación";
+      remove.disabled = state.busy;
       remove.addEventListener("click", () => {
+        if (state.busy) return;
         state.comparisons = state.comparisons.filter((entry) => entry.id !== item.id);
         saveState(true);
         renderComparisons();
@@ -302,16 +304,39 @@ function updateComparisonControls() {
 
 function syncBusyControls() {
   const disabled = state.busy;
-  ["newChat", "renameChat", "deleteChat", "clearChat", "exportChat",
-    "backup", "import", "deleteAll"].forEach((id) => {
+  const buttonIds = [
+    "newChat", "renameChat", "deleteChat", "clearChat", "exportChat",
+    "backup", "import", "deleteAll", "clearComparison", "saveKey",
+    "forgetKey", "toggleKey", "loadModels", "testApi", "testGeneration",
+    "voiceDictation"
+  ];
+  buttonIds.forEach((id) => {
     const control = $(id);
     if (control) control.disabled = disabled;
   });
+
+  ["apiKey", "language", "systemPrompt", "maxTokens", "webSearch",
+    "chatgptAnswer", "searchChats", "fileInput", "importFile"].forEach((id) => {
+    const control = $(id);
+    if (control) control.disabled = disabled;
+  });
+
+  $("model").disabled = disabled || !state.model;
   $("sessions").disabled = disabled || !state.chats.length;
+  $("prompt").disabled = disabled;
+  $("attachFiles").disabled = disabled;
+  $("send").disabled = disabled;
+  $("stop").disabled = !disabled;
+  $("copyQuestion").disabled = disabled || !lastCompletedPair();
+  $("copyGemini").disabled = disabled || !lastCompletedPair();
   $("analyzeComparison").disabled = disabled ||
     !lastCompletedPair() || !$("chatgptAnswer").value.trim();
   $("saveComparison").disabled = disabled ||
     !lastCompletedPair() || !$("chatgptAnswer").value.trim();
+
+  document.querySelectorAll("[data-prompt]").forEach((control) => {
+    control.disabled = disabled;
+  });
 }
 
 function renderAll() {
@@ -991,6 +1016,7 @@ function downloadFile(name, content, type) {
 }
 
 function exportCurrentChat() {
+  if (state.busy) return;
   const chat = activeChat();
   if (!chat) return;
   const lines = ["# " + chat.title, "Fecha: " + new Date(chat.updated).toLocaleString(), ""];
@@ -1020,6 +1046,7 @@ function exportCurrentChat() {
 }
 
 function exportBackup() {
+  if (state.busy) return;
   const backup = {
     app: "IA Doble",
     schemaVersion: 1,
@@ -1054,7 +1081,7 @@ function validateImportedChat(chat) {
 }
 
 async function importBackup(file) {
-  if (!file) return;
+  if (!file || state.busy) return;
   if (file.size > LIMITS.backupBytes) {
     setStatus("La copia supera 5 MB. Divide el archivo antes de importarlo.");
     $("importFile").value = "";
@@ -1187,6 +1214,7 @@ $("deleteChat").addEventListener("click", deleteActiveChat);
 $("clearChat").addEventListener("click", clearActiveChat);
 
 $("sessions").addEventListener("change", () => {
+  if (state.busy) return;
   state.activeId = $("sessions").value;
   $("chatgptAnswer").value = "";
   $("compareStatus").textContent = "";
@@ -1196,6 +1224,7 @@ $("sessions").addEventListener("change", () => {
 $("searchChats").addEventListener("input", renderSessions);
 
 $("saveKey").addEventListener("click", () => {
+  if (state.busy) return;
   if (!getKey()) {
     setStatus("Pega una clave API antes de guardarla.");
     return;
@@ -1206,6 +1235,7 @@ $("saveKey").addEventListener("click", () => {
   });
 });
 $("forgetKey").addEventListener("click", () => {
+  if (state.busy) return;
   if (!confirm("¿Borrar la clave API guardada en este perfil de Edge?")) return;
   $("apiKey").value = "";
   chrome.storage.local.remove("geminiApiKey", () => setStatus("Clave API borrada."));
@@ -1215,22 +1245,32 @@ $("toggleKey").addEventListener("click", () => {
   input.type = input.type === "password" ? "text" : "password";
   $("toggleKey").textContent = input.type === "password" ? "Ver" : "Ocultar";
 });
-$("loadModels").addEventListener("click", loadModels);
-$("testApi").addEventListener("click", validateApi);
-$("testGeneration").addEventListener("click", testGeneration);
+$("loadModels").addEventListener("click", () => {
+  if (!state.busy) loadModels();
+});
+$("testApi").addEventListener("click", () => {
+  if (!state.busy) validateApi();
+});
+$("testGeneration").addEventListener("click", () => {
+  if (!state.busy) testGeneration();
+});
 $("model").addEventListener("change", () => {
+  if (state.busy) return;
   state.model = $("model").value;
   saveState(true);
 });
 $("language").addEventListener("change", () => {
+  if (state.busy) return;
   state.language = $("language").value;
   saveState(true);
 });
 $("systemPrompt").addEventListener("change", () => {
+  if (state.busy) return;
   state.systemPrompt = $("systemPrompt").value.slice(0, 4000);
   saveState(true);
 });
 $("maxTokens").addEventListener("change", () => {
+  if (state.busy) return;
   state.maxTokens = Number($("maxTokens").value);
   saveState(true);
 });
@@ -1318,6 +1358,7 @@ $("copyGemini").addEventListener("click", () => {
 });
 $("chatgptAnswer").addEventListener("input", updateComparisonControls);
 $("clearComparison").addEventListener("click", () => {
+  if (state.busy) return;
   $("chatgptAnswer").value = "";
   $("comparisonAnalysis").textContent = "";
   $("compareStatus").textContent = "";
@@ -1356,6 +1397,7 @@ $("backup").addEventListener("click", exportBackup);
 $("import").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", () => importBackup($("importFile").files[0]));
 $("deleteAll").addEventListener("click", () => {
+  if (state.busy) return;
   if (!confirm("Esto borrará todos los chats y comparaciones. ¿Continuar?")) return;
   state.chats = [];
   state.comparisons = [];
