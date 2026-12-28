@@ -2,6 +2,19 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
+## Descargar e instalar en Microsoft Edge
+
+El ZIP instalable se genera automáticamente en GitHub Actions, también para ejecuciones de Pull Request:
+
+1. Abre la pestaña **Actions** del repositorio.
+2. Entra en la ejecución más reciente de **Validate and package IA Doble**.
+3. En **Artifacts**, descarga `ia-doble-edge-extension`.
+4. Extrae el ZIP en una carpeta.
+5. Abre `edge://extensions`, activa **Modo de desarrollador** y pulsa **Cargar descomprimida**.
+6. Selecciona la carpeta extraída que contiene `manifest.json`.
+
+El ZIP incluye `INSTALAR-EDGE.txt`. No incluye claves API; configúralas dentro de la extensión después de instalarla.
+
 ## Funciones de la versión 1.4.0
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
