@@ -853,8 +853,8 @@ async function speakWithElevenLabs(text) {
     const audio = new Audio(state.speechObjectUrl);
     state.speechAudio = audio;
     audio.onended = () => {
-      releaseSpeechAudio();
-      setStatus("Lectura de ElevenLabs terminada. Puedes descargar el último audio antes de iniciar otra lectura.");
+      if (state.speechAudio === audio) state.speechAudio = null;
+      setStatus("Lectura de ElevenLabs terminada. Puedes descargar el último audio.");
     };
     audio.onerror = () => setStatus("No se pudo reproducir el audio generado.");
     await audio.play();
