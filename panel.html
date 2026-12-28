@@ -69,7 +69,7 @@
 <div class="line"><button id="saveComparison" class="primary" disabled>Guardar comparación</button><button id="clearComparison" class="secondary">Limpiar</button></div>
 <div id="compareStatus" class="hint" role="status"></div><div id="comparisons" class="comparisons"></div>
 </section></main>
-<section class="card backup"><h2>Copias de seguridad</h2><p class="hint">Exporta o importa chats y comparaciones. La clave API nunca se incluye.</p><div class="line"><button id="backup" class="secondary">Exportar todo</button><button id="import" class="secondary">Importar JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div><button id="deleteAll" class="danger full">Borrar todos los chats</button></section>
+<section class="card backup"><h2>Copias de seguridad</h2><p class="hint">Exporta o importa chats y comparaciones. La clave API nunca se incluye.</p><p id="storageUsage" class="storage-usage" role="status" aria-live="polite">Calculando uso local…</p><div class="line"><button id="backup" class="secondary">Exportar todo</button><button id="import" class="secondary">Importar JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div><button id="deleteAll" class="danger full">Borrar todos los chats</button></section>
 <footer>Gemini usa la API de Google. ChatGPT se abre en otra pestaña.</footer>
 <script src="panel.js"></script>
 </body></html>
