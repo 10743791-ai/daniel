@@ -217,3 +217,14 @@ button { min-height: 30px; }
   gap: 6px;
   margin-top: 8px;
 }
+
+
+/* Markdown seguro y uso del almacenamiento */
+.storage-usage { margin: 6px 0 8px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.md-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble .md-text + .md-text, .bubble .md-text + .code-block,
+.bubble .code-block + .md-text, .bubble .code-block + .code-block { margin-top: .65em; }
+.code-block { max-width: 100%; margin: 0; padding: 8px; border: 1px solid #3b4d6d; border-radius: 7px; background: #0b1322; overflow: auto; white-space: pre; }
+.code-block code, .inline-code { font-family: Consolas, "Courier New", monospace; font-size: .95em; }
+.inline-code { padding: 1px 4px; border-radius: 4px; background: #111a2a; }
+.md-text a { color: #b7d0ff; text-decoration: underline; overflow-wrap: anywhere; }
