@@ -12,6 +12,7 @@ const LIMITS = {
   contextMessagesSentToWebSearch: 20,
   messageChars: 50000,
   memoryChars: 4000,
+  storageWarningBytes: 10 * 1024 * 1024, // Approximate display threshold; browser quota varies.
   backupBytes: 5 * 1024 * 1024
 };
 
@@ -85,6 +86,69 @@ function normalizeChat(chat) {
   };
 }
 
+function renderSafeMarkdown(text) {
+  const fragment = document.createDocumentFragment();
+  const blocks = String(text || "").split(/(```[\s\S]*?```)/g);
+
+  for (const block of blocks) {
+    if (block.startsWith("```") && block.endsWith("```")) {
+      const content = block.slice(3, -3);
+      const clean = content.replace(/^[a-zA-Z0-9_+-]+[ \t]*\r?\n/, "");
+      const pre = makeElement("pre", { className: "code-block" });
+      pre.append(makeElement("code", { textContent: clean }));
+      fragment.append(pre);
+      continue;
+    }
+
+    const paragraph = makeElement("div", { className: "md-text" });
+    const tokenPattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g;
+    for (const token of block.split(tokenPattern)) {
+      if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
+        paragraph.append(makeElement("strong", { textContent: token.slice(2, -2) }));
+      } else if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
+        paragraph.append(makeElement("code", { className: "inline-code", textContent: token.slice(1, -1) }));
+      } else {
+        const match = token.match(/^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)$/i);
+        if (match) {
+          try {
+            const url = new URL(match[2]);
+            if (url.protocol === "http:" || url.protocol === "https:") {
+              paragraph.append(makeElement("a", {
+                textContent: match[1], href: url.href, target: "_blank", rel: "noopener noreferrer"
+              }));
+              continue;
+            }
+          } catch { /* Invalid URL remains plain text. */ }
+        }
+        token.split("\n").forEach((line, index) => {
+          if (index) paragraph.append(document.createElement("br"));
+          if (line) paragraph.append(document.createTextNode(line));
+        });
+      }
+    }
+    fragment.append(paragraph);
+  }
+  return fragment;
+}
+
+function updateStorageUsage() {
+  const el = $("storageUsage");
+  if (!el || !chrome.storage?.local?.getBytesInUse) return;
+  try {
+    chrome.storage.local.getBytesInUse(null, (bytes) => {
+      if (chrome.runtime.lastError || !Number.isFinite(bytes)) return;
+      const used = (bytes / (1024 * 1024)).toFixed(2);
+      const percent = Math.min(100, Math.round((bytes / LIMITS.storageWarningBytes) * 100));
+      const warning = percent >= 80
+        ? " · Cerca del umbral estimado: exporta una copia y considera borrar chats antiguos."
+        : "";
+      el.textContent = `Uso local: ${used} MiB · ${percent}% del umbral estimado de 10 MiB${warning}`;
+    });
+  } catch {
+    // Keep the extension usable when byte usage is unavailable.
+  }
+}
+
 function saveState(showErrors = false, onSaved) {
   const data = {
     iaChats: state.chats.slice(0, LIMITS.chats),
@@ -100,8 +164,9 @@ function saveState(showErrors = false, onSaved) {
     const error = chrome.runtime.lastError;
     if (error && showErrors) {
       setStatus("No se pudo guardar el historial: " + error.message);
-    } else if (!error && onSaved) {
-      onSaved();
+    } else if (!error) {
+      updateStorageUsage();
+      if (onSaved) onSaved();
     }
   });
 }
@@ -187,7 +252,9 @@ function addMessageBubble(container, message, isLastMessage = false) {
 
   const role = makeElement("span", { className: "role", textContent: message.role === "user" ? "TÚ" : "GEMINI" });
 
-  const body = makeElement("div", { textContent: message.text });
+  const body = makeElement("div", {});
+  if (message.role === "assistant") body.append(renderSafeMarkdown(message.text));
+  else body.textContent = message.text;
   bubble.append(role, body);
 
   if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
@@ -1538,6 +1605,7 @@ chrome.storage.local.get(STORAGE_KEYS, (data) => {
     state.activeId = state.chats[0]?.id || null;
   }
 
+  updateStorageUsage();
   renderSettings();
 
   renderAttachments();
