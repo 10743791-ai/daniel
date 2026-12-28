@@ -114,14 +114,14 @@ function createChat() {
 }
 
 function renderSessions() {
-  const terms = $("searchChats").value.trim().toLocaleLowerCase().split(/\\s+/).filter(Boolean);
+  const terms = $("searchChats").value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const select = $("sessions");
   const matching = state.chats.filter((chat) => {
     const searchable = [
       chat.title,
       chat.memory || "",
       ...chat.messages.map((message) => message.text)
-    ].join("\\n").toLocaleLowerCase();
+    ].join("\n").toLocaleLowerCase();
     return terms.every((term) => searchable.includes(term));
   });
 
