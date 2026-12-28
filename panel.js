@@ -243,12 +243,7 @@ function renderMessages() {
   }
 
   container.scrollTop = container.scrollHeight;
-  $("send").disabled = state.busy;
-  $("stop").disabled = !state.busy;
-  $("prompt").disabled = state.busy;
-  $("attachFiles").disabled = state.busy;
   $("chatMemory").value = chat?.memory || "";
-  $("chatMemory").disabled = state.busy || !chat;
   $("chatTitle").textContent = chat?.title || "Nuevo chat";
   $("chatMeta").textContent = chat
     ? Math.floor(chat.messages.length / 2) + " turnos · " + new Date(chat.updated).toLocaleDateString()
@@ -324,7 +319,7 @@ function syncBusyControls() {
     "newChat", "renameChat", "deleteChat", "clearChat", "exportChat", "backup", "import",
     "deleteAll", "clearComparison", "toggleKey", "loadModels", "testApi", "testGeneration",
     "voiceDictation", "apiKey", "language", "systemPrompt", "maxTokens", "webSearch",
-    "chatgptAnswer", "searchChats", "fileInput", "importFile", "chatMemory", "prompt", "attachFiles", "send"
+    "chatgptAnswer", "searchChats", "fileInput", "importFile", "prompt", "attachFiles", "send"
   ].forEach((id) => {
     const control = $(id);
     if (control) control.disabled = disabled;
@@ -334,6 +329,7 @@ function syncBusyControls() {
   $("model").disabled = disabled || !state.model;
   $("sessions").disabled = disabled || !state.chats.length;
   $("stop").disabled = !state.busy;
+  $("chatMemory").disabled = disabled || !activeChat();
   updateComparisonControls();
 
   document.querySelectorAll("[data-prompt], #comparisons button").forEach((control) => {
