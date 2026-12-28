@@ -10,7 +10,7 @@ const LIMITS = { chats: 250, turnsPerChat: 150, messageChars: 50000, backupBytes
 const state = {
   chats: [], activeId: null, comparisons: [], model: "", language: "es",
   systemPrompt: "", maxTokens: 2048, controller: null, busy: false,
-  attachments: [], recognition: null
+  attachments: [], recognition: null, keyStoragePending: false
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -56,6 +56,15 @@ function normalizeMessages(messages) {
   return result;
 }
 
+const LANGUAGES = ["es", "en", "auto"];
+const TOKEN_LIMITS = [1024, 2048, 4096, 8192];
+const COMPARISON_FIELDS = ["id", "chatId", "question", "chatgpt", "gemini"];
+const isComparison = (item) => item && COMPARISON_FIELDS.every((key) => typeof item[key] === "string");
+
+function renderSettings() {
+  for (const key of ["language", "systemPrompt", "maxTokens"]) $(key).value = String(state[key]);
+}
+
 function normalizeChat(chat) {
   if (!chat || typeof chat !== "object" || typeof chat.id !== "string") return null;
   return {
@@ -68,7 +77,7 @@ function normalizeChat(chat) {
   };
 }
 
-function saveState(showErrors = false) {
+function saveState(showErrors = false, onSaved) {
   const data = {
     iaChats: state.chats.slice(0, LIMITS.chats),
     iaActive: state.activeId,
@@ -83,6 +92,8 @@ function saveState(showErrors = false) {
     const error = chrome.runtime.lastError;
     if (error && showErrors) {
       setStatus("No se pudo guardar el historial: " + error.message);
+    } else if (!error && onSaved) {
+      onSaved();
     }
   });
 }
@@ -153,56 +164,54 @@ async function copyText(value, successMessage = "Texto copiado.") {
   }
 }
 
+function makeElement(tag, properties) {
+  return Object.assign(document.createElement(tag), properties);
+}
+
+function makeButton(textContent, onClick, properties) {
+  const button = makeElement("button", { type: "button", textContent, ...properties });
+  button.addEventListener("click", onClick);
+  return button;
+}
+
 function addMessageBubble(container, message, isLastMessage = false) {
-  const bubble = document.createElement("div");
-  bubble.className = "bubble " + (message.role === "user" ? "user" : "assistant");
+  const bubble = makeElement("div", { className: "bubble " + (message.role === "user" ? "user" : "assistant") });
 
-  const role = document.createElement("span");
-  role.className = "role";
-  role.textContent = message.role === "user" ? "TÚ" : "GEMINI";
+  const role = makeElement("span", { className: "role", textContent: message.role === "user" ? "TÚ" : "GEMINI" });
 
-  const body = document.createElement("div");
-  body.textContent = message.text;
+  const body = makeElement("div", { textContent: message.text });
   bubble.append(role, body);
 
   if (message.role === "assistant" && Array.isArray(message.sources) && message.sources.length) {
-    const sourceBox = document.createElement("div");
-    sourceBox.className = "bubble-sources";
-    const sourceTitle = document.createElement("strong");
-    sourceTitle.textContent = "Fuentes de Google Search";
+    const sourceBox = makeElement("div", { className: "bubble-sources" });
+    const sourceTitle = makeElement("strong", { textContent: "Fuentes de Google Search" });
     sourceBox.append(sourceTitle);
     message.sources.forEach((source) => {
       if (!source || typeof source.url !== "string" || !/^https?:\/\//i.test(source.url)) return;
-      const link = document.createElement("a");
-      link.href = source.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = source.title || source.url;
+      const link = makeElement("a", {
+        href: source.url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: source.title || source.url
+      });
       sourceBox.append(link);
     });
     bubble.append(sourceBox);
   }
 
-  const actions = document.createElement("div");
-  actions.className = "bubble-actions";
+  const actions = makeElement("div", { className: "bubble-actions" });
 
-  const copy = document.createElement("button");
-  copy.type = "button";
-  copy.textContent = "Copiar";
+  const copy = makeElement("button", { type: "button", textContent: "Copiar" });
   copy.addEventListener("click", () => copyText(message.text));
   actions.append(copy);
 
   if (message.role === "assistant") {
-    const readAloud = document.createElement("button");
-    readAloud.type = "button";
-    readAloud.textContent = "Leer";
+    const readAloud = makeElement("button", { type: "button", textContent: "Leer" });
     readAloud.addEventListener("click", () => speakText(message.text));
     actions.append(readAloud);
 
     if (isLastMessage) {
-      const regenerate = document.createElement("button");
-      regenerate.type = "button";
-      regenerate.textContent = "Regenerar última respuesta";
+      const regenerate = makeElement("button", { type: "button", textContent: "Regenerar última respuesta" });
       regenerate.disabled = state.busy;
       regenerate.addEventListener("click", regenerateLastAnswer);
       actions.append(regenerate);
@@ -219,14 +228,12 @@ function renderMessages() {
   const chat = activeChat();
 
   if (!chat || !chat.messages.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    const symbol = document.createElement("b");
-    symbol.textContent = "✦";
-    const heading = document.createElement("strong");
-    heading.textContent = "¿Qué quieres resolver?";
-    const paragraph = document.createElement("p");
-    paragraph.textContent = "Escribe una pregunta para empezar una conversación con Gemini.";
+    const empty = makeElement("div", { className: "empty" });
+    const symbol = makeElement("b", { textContent: "✦" });
+    const heading = makeElement("strong", { textContent: "¿Qué quieres resolver?" });
+    const paragraph = makeElement("p", {
+      textContent: "Escribe una pregunta para empezar una conversación con Gemini."
+    });
     empty.append(symbol, heading, paragraph);
     container.append(empty);
   } else {
@@ -254,83 +261,42 @@ function renderMessages() {
 function renderComparisons() {
   const container = $("comparisons");
   container.replaceChildren();
+  for (const item of state.comparisons.filter((entry) => entry.chatId === state.activeId).reverse()) {
+    const details = makeElement("details", { className: "saved" });
+    details.append(
+      makeElement("summary", { textContent: "Comparación · " + new Date(item.date).toLocaleString() }),
+      makeElement("p", { textContent: "Pregunta: " + item.question }),
+      makeElement("p", { textContent: "CHATGPT:\n" + item.chatgpt }),
+      makeElement("p", { textContent: "GEMINI:\n" + item.gemini })
+    );
+    if (typeof item.analysis === "string" && item.analysis) {
+      details.append(makeElement("p", {
+        className: "analysis-saved", textContent: "ANÁLISIS DE GEMINI:\n" + item.analysis
+      }));
+    }
 
-  state.comparisons
-    .filter((item) => item.chatId === state.activeId)
-    .slice()
-    .reverse()
-    .forEach((item) => {
-      const details = document.createElement("details");
-      details.className = "saved";
-
-      const summary = document.createElement("summary");
-      summary.textContent = "Comparación · " + new Date(item.date).toLocaleString();
-
-      const question = document.createElement("p");
-      question.textContent = "Pregunta: " + item.question;
-
-      const chatgpt = document.createElement("p");
-      chatgpt.textContent = "CHATGPT:\n" + item.chatgpt;
-
-      const gemini = document.createElement("p");
-      gemini.textContent = "GEMINI:\n" + item.gemini;
-
-      let analysis = null;
-      if (typeof item.analysis === "string" && item.analysis) {
-        analysis = document.createElement("p");
-        analysis.className = "analysis-saved";
-        analysis.textContent = "ANÁLISIS DE GEMINI:\n" + item.analysis;
-      }
-
-      const actions = document.createElement("div");
-      actions.className = "saved-actions";
-
-      const copyAll = document.createElement("button");
-      copyAll.type = "button";
-      copyAll.className = "secondary small";
-      copyAll.textContent = "Copiar comparación";
-      copyAll.disabled = state.busy;
-      copyAll.addEventListener("click", () => {
-        const content = [
-          "PREGUNTA:", item.question,
-          "CHATGPT:", item.chatgpt,
-          "GEMINI:", item.gemini,
-          ...(item.analysis ? ["ANÁLISIS DE GEMINI:", item.analysis] : [])
-        ].join("\n\n");
-        copyText(content, "Comparación copiada.");
-      });
-      actions.append(copyAll);
-
-      if (item.analysis) {
-        const copyAnalysis = document.createElement("button");
-        copyAnalysis.type = "button";
-        copyAnalysis.className = "secondary small";
-        copyAnalysis.textContent = "Copiar análisis";
-        copyAnalysis.disabled = state.busy;
-        copyAnalysis.addEventListener("click", () =>
-          copyText(item.analysis, "Análisis copiado.")
-        );
-        actions.append(copyAnalysis);
-      }
-
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "danger small";
-      remove.textContent = "Eliminar comparación";
-      remove.disabled = state.busy;
-      remove.addEventListener("click", () => {
-        if (state.busy) return;
-        state.comparisons = state.comparisons.filter((entry) => entry.id !== item.id);
-        saveState(true);
-        renderComparisons();
-      });
-      actions.append(remove);
-
-      details.append(summary, question, chatgpt, gemini);
-      if (analysis) details.append(analysis);
-      details.append(actions);
-      container.append(details);
-    });
+    const actions = makeElement("div", { className: "saved-actions" });
+    const copyOptions = { className: "secondary small", disabled: state.busy };
+    actions.append(makeButton("Copiar comparación", () => {
+      const content = [
+        "PREGUNTA:", item.question, "CHATGPT:", item.chatgpt, "GEMINI:", item.gemini,
+        ...(item.analysis ? ["ANÁLISIS DE GEMINI:", item.analysis] : [])
+      ].join("\n\n");
+      copyText(content, "Comparación copiada.");
+    }, copyOptions));
+    if (item.analysis) {
+      actions.append(makeButton("Copiar análisis", () =>
+        copyText(item.analysis, "Análisis copiado."), copyOptions));
+    }
+    actions.append(makeButton("Eliminar comparación", () => {
+      if (state.busy) return;
+      state.comparisons = state.comparisons.filter((entry) => entry.id !== item.id);
+      saveState(true);
+      renderComparisons();
+    }, { className: "danger small", disabled: state.busy }));
+    details.append(actions);
+    container.append(details);
+  }
 }
 
 function updateComparisonControls() {
@@ -338,10 +304,10 @@ function updateComparisonControls() {
   $("question").textContent = pair
     ? "Pregunta: " + pair.question
     : "Envía una pregunta a Gemini para empezar.";
-  $("copyQuestion").disabled = !pair;
-  $("copyGemini").disabled = !pair;
-  $("saveComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
-  $("analyzeComparison").disabled = !pair || !$("chatgptAnswer").value.trim() || state.busy;
+  const noPair = state.busy || !pair;
+  const noComparison = noPair || !$("chatgptAnswer").value.trim();
+  $("copyQuestion").disabled = $("copyGemini").disabled = noPair;
+  $("saveComparison").disabled = $("analyzeComparison").disabled = noComparison;
   $("copyAnalysis").disabled = state.busy || !$("comparisonAnalysis").textContent.trim();
 }
 
@@ -354,36 +320,21 @@ function clearComparisonDraft() {
 
 function syncBusyControls() {
   const disabled = state.busy;
-  const buttonIds = [
-    "newChat", "renameChat", "deleteChat", "clearChat", "exportChat",
-    "backup", "import", "deleteAll", "clearComparison", "saveKey",
-    "forgetKey", "toggleKey", "loadModels", "testApi", "testGeneration",
-    "voiceDictation"
-  ];
-  buttonIds.forEach((id) => {
+  [
+    "newChat", "renameChat", "deleteChat", "clearChat", "exportChat", "backup", "import",
+    "deleteAll", "clearComparison", "toggleKey", "loadModels", "testApi", "testGeneration",
+    "voiceDictation", "apiKey", "language", "systemPrompt", "maxTokens", "webSearch",
+    "chatgptAnswer", "searchChats", "fileInput", "importFile", "chatMemory", "prompt", "attachFiles", "send"
+  ].forEach((id) => {
     const control = $(id);
     if (control) control.disabled = disabled;
   });
 
-  ["apiKey", "language", "systemPrompt", "maxTokens", "webSearch",
-    "chatgptAnswer", "searchChats", "fileInput", "importFile", "chatMemory"].forEach((id) => {
-    const control = $(id);
-    if (control) control.disabled = disabled;
-  });
-
+  syncKeyStorageControls();
   $("model").disabled = disabled || !state.model;
   $("sessions").disabled = disabled || !state.chats.length;
-  $("prompt").disabled = disabled;
-  $("attachFiles").disabled = disabled;
-  $("send").disabled = disabled;
   $("stop").disabled = !disabled;
-  $("copyQuestion").disabled = disabled || !lastCompletedPair();
-  $("copyGemini").disabled = disabled || !lastCompletedPair();
-  $("copyAnalysis").disabled = disabled || !$("comparisonAnalysis").textContent.trim();
-  $("analyzeComparison").disabled = disabled ||
-    !lastCompletedPair() || !$("chatgptAnswer").value.trim();
-  $("saveComparison").disabled = disabled ||
-    !lastCompletedPair() || !$("chatgptAnswer").value.trim();
+  updateComparisonControls();
 
   document.querySelectorAll("[data-prompt], #comparisons button").forEach((control) => {
     control.disabled = disabled;
@@ -620,14 +571,11 @@ function renderAttachments() {
     : "Sin archivos adjuntos";
 
   state.attachments.forEach((file, index) => {
-    const chip = document.createElement("div");
-    chip.className = "attachment-chip";
-    const name = document.createElement("span");
-    name.textContent = file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)";
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "×";
-    remove.title = "Quitar archivo";
+    const chip = makeElement("div", { className: "attachment-chip" });
+    const name = makeElement("span", {
+      textContent: file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)"
+    });
+    const remove = makeElement("button", { type: "button", textContent: "×", title: "Quitar archivo" });
     remove.addEventListener("click", () => {
       state.attachments.splice(index, 1);
       renderAttachments();
@@ -864,9 +812,10 @@ async function sendMessage(questionOverride = null, options = {}) {
   $("attachFiles").disabled = true;
   setStatus(useSearch ? "Gemini está buscando en Google y preparando la respuesta..." : "Gemini está generando la respuesta...");
 
-  const waiting = document.createElement("div");
-  waiting.className = "bubble assistant";
-  waiting.textContent = useSearch ? "Buscando información en la web..." : "Gemini está escribiendo...";
+  const waiting = makeElement("div", {
+    className: "bubble assistant",
+    textContent: useSearch ? "Buscando información en la web..." : "Gemini está escribiendo..."
+  });
   $("messages").append(waiting);
 
   const controller = new AbortController();
@@ -1089,9 +1038,7 @@ async function analyzeComparison() {
 
 function downloadFile(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
+  const link = makeElement("a", { href: url, download: name });
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
@@ -1149,18 +1096,6 @@ function exportBackup() {
   setStatus("Copia exportada. Por seguridad, no incluye tu clave API.");
 }
 
-function validateImportedChat(chat) {
-  if (!chat || typeof chat !== "object" || typeof chat.id !== "string") return null;
-  const messages = normalizeMessages(chat.messages);
-  return {
-    id: chat.id.slice(0, 100),
-    title: makeTitle(chat.title),
-    created: Number.isFinite(chat.created) ? chat.created : Date.now(),
-    updated: Number.isFinite(chat.updated) ? chat.updated : Date.now(),
-    messages
-  };
-}
-
 async function importBackup(file) {
   if (!file || state.busy) return;
   if (file.size > LIMITS.backupBytes) {
@@ -1176,7 +1111,7 @@ async function importBackup(file) {
     }
 
     const importedChats = data.chats
-      .map(validateImportedChat)
+      .map(normalizeChat)
       .filter(Boolean)
       .slice(0, LIMITS.chats);
 
@@ -1196,13 +1131,7 @@ async function importBackup(file) {
 
     const comparisonsById = new Map(state.comparisons.map((item) => [item.id, item]));
     data.comparisons
-      .filter((item) =>
-        item && typeof item.id === "string" &&
-        typeof item.chatId === "string" &&
-        typeof item.question === "string" &&
-        typeof item.chatgpt === "string" &&
-        typeof item.gemini === "string"
-      )
+      .filter(isComparison)
       .slice(0, 1000)
       .forEach((item) => {
         if (state.chats.some((chat) => chat.id === item.chatId)) {
@@ -1221,21 +1150,18 @@ async function importBackup(file) {
     state.comparisons = Array.from(comparisonsById.values()).slice(-1000);
     const settings = data.settings && typeof data.settings === "object" ? data.settings : {};
     if (typeof settings.model === "string") state.model = settings.model.slice(0, 200);
-    if (["es", "en", "auto"].includes(settings.language)) state.language = settings.language;
+    if (LANGUAGES.includes(settings.language)) state.language = settings.language;
     if (typeof settings.systemPrompt === "string") state.systemPrompt = settings.systemPrompt.slice(0, 4000);
-    if ([1024, 2048, 4096, 8192].includes(Number(settings.maxTokens))) {
+    if (TOKEN_LIMITS.includes(Number(settings.maxTokens))) {
       state.maxTokens = Number(settings.maxTokens);
     }
 
     state.activeId = importedChats[0].id;
     clearComparisonDraft();
     $("model").value = state.model;
-    $("language").value = state.language;
-    $("systemPrompt").value = state.systemPrompt;
-    $("maxTokens").value = String(state.maxTokens);
-    saveState(true);
+    renderSettings();
     renderAll();
-    setStatus("Copia importada. La clave API no se importa.");
+    saveState(true, () => setStatus("Copia importada. La clave API no se importa."));
   } catch (error) {
     setStatus("No se pudo importar la copia: " + error.message);
   } finally {
@@ -1310,58 +1236,78 @@ $("chatMemory").addEventListener("change", () => {
   setStatus(chat.memory ? "Notas de contexto guardadas para esta conversación." : "Notas de contexto eliminadas.");
 });
 
+function syncKeyStorageControls() {
+  const disabled = state.busy || state.keyStoragePending;
+  $("saveKey").disabled = disabled;
+  $("forgetKey").disabled = disabled;
+}
+
+function setKeyVisible(visible) {
+  const button = $("toggleKey");
+  $("apiKey").type = visible ? "text" : "password";
+  button.textContent = visible ? "Ocultar" : "Ver";
+  button.setAttribute("aria-label", visible ? "Ocultar clave API" : "Ver clave API");
+}
+
+function updateStoredKey(action, key) {
+  state.keyStoragePending = true;
+  syncKeyStorageControls();
+  const input = $("apiKey");
+  const previousValue = input.value;
+  const done = () => {
+    const error = chrome.runtime.lastError;
+    state.keyStoragePending = false;
+    syncKeyStorageControls();
+    if (error) {
+      setStatus((action === "save" ? "No se pudo guardar la clave: " : "No se pudo borrar la clave guardada: ") + error.message);
+    } else if (action === "save") {
+      setStatus("Clave guardada localmente en Edge.");
+    } else {
+      if (input.value === previousValue) input.value = "";
+      setKeyVisible(false);
+      setStatus("Clave guardada eliminada de este perfil de Edge.");
+    }
+  };
+  if (action === "save") chrome.storage.local.set({ geminiApiKey: key }, done);
+  else chrome.storage.local.remove("geminiApiKey", done);
+}
+
 $("saveKey").addEventListener("click", () => {
-  if (state.busy) return;
-  if (!getKey()) {
+  if (state.busy || state.keyStoragePending) return;
+  const key = getKey();
+  if (!key) {
     setStatus("Pega una clave API antes de guardarla.");
     return;
   }
-  chrome.storage.local.set({ geminiApiKey: getKey() }, () => {
-    const error = chrome.runtime.lastError;
-    setStatus(error ? "No se pudo guardar la clave: " + error.message : "Clave guardada localmente en Edge.");
-  });
+  updateStoredKey("save", key);
 });
 $("forgetKey").addEventListener("click", () => {
-  if (state.busy) return;
+  if (state.busy || state.keyStoragePending) return;
   if (!confirm("¿Borrar la clave API guardada en este perfil de Edge?")) return;
-  $("apiKey").value = "";
-  chrome.storage.local.remove("geminiApiKey", () => setStatus("Clave API borrada."));
+  updateStoredKey("remove");
 });
 $("toggleKey").addEventListener("click", () => {
-  const input = $("apiKey");
-  input.type = input.type === "password" ? "text" : "password";
-  $("toggleKey").textContent = input.type === "password" ? "Ver" : "Ocultar";
+  setKeyVisible($("apiKey").type === "password");
 });
-$("loadModels").addEventListener("click", () => {
-  if (!state.busy) loadModels();
+window.addEventListener("blur", () => setKeyVisible(false));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) setKeyVisible(false);
 });
-$("testApi").addEventListener("click", () => {
-  if (!state.busy) validateApi();
-});
-$("testGeneration").addEventListener("click", () => {
-  if (!state.busy) testGeneration();
-});
-$("model").addEventListener("change", () => {
-  if (state.busy) return;
-  state.model = $("model").value;
-  saveState(true);
-});
-$("language").addEventListener("change", () => {
-  if (state.busy) return;
-  state.language = $("language").value;
-  saveState(true);
-});
-$("systemPrompt").addEventListener("change", () => {
-  if (state.busy) return;
-  state.systemPrompt = $("systemPrompt").value.slice(0, 4000);
-  saveState(true);
-});
-$("maxTokens").addEventListener("change", () => {
-  if (state.busy) return;
-  state.maxTokens = Number($("maxTokens").value);
-  saveState(true);
-});
+for (const [id, action] of Object.entries({ loadModels, testApi: validateApi, testGeneration })) {
+  $(id).addEventListener("click", () => {
+    if (!state.busy) action();
+  });
+}
 
+for (const [key, parse] of Object.entries({
+  model: String, language: String, systemPrompt: (value) => value.slice(0, 4000), maxTokens: Number
+})) {
+  $(key).addEventListener("change", () => {
+    if (state.busy) return;
+    state[key] = parse($(key).value);
+    saveState(true);
+  });
+}
 
 $("attachFiles").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", () => {
@@ -1507,17 +1453,13 @@ chrome.storage.local.get(STORAGE_KEYS, (data) => {
     ? data.iaChats.map(normalizeChat).filter(Boolean)
     : [];
   state.comparisons = Array.isArray(data.iaComparisons)
-    ? data.iaComparisons.filter((item) =>
-        item && typeof item.id === "string" && typeof item.chatId === "string" &&
-        typeof item.question === "string" && typeof item.chatgpt === "string" &&
-        typeof item.gemini === "string"
-      )
+    ? data.iaComparisons.filter(isComparison)
     : [];
   state.activeId = data.iaActive || null;
   state.model = typeof data.iaModel === "string" ? data.iaModel : "";
-  state.language = ["es", "en", "auto"].includes(data.iaLanguage) ? data.iaLanguage : "es";
+  state.language = LANGUAGES.includes(data.iaLanguage) ? data.iaLanguage : "es";
   state.systemPrompt = typeof data.iaSystemPrompt === "string" ? data.iaSystemPrompt.slice(0, 4000) : "";
-  state.maxTokens = [1024, 2048, 4096, 8192].includes(Number(data.iaMaxTokens))
+  state.maxTokens = TOKEN_LIMITS.includes(Number(data.iaMaxTokens))
     ? Number(data.iaMaxTokens) : 2048;
 
   // Migrate the first prototype's single-chat history if no newer chats exist.
@@ -1537,9 +1479,7 @@ chrome.storage.local.get(STORAGE_KEYS, (data) => {
     state.activeId = state.chats[0]?.id || null;
   }
 
-  $("language").value = state.language;
-  $("systemPrompt").value = state.systemPrompt;
-  $("maxTokens").value = String(state.maxTokens);
+  renderSettings();
 
   renderAttachments();
 
