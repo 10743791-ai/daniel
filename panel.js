@@ -9,7 +9,7 @@ const LIMITS = { chats: 250, turnsPerChat: 150, messageChars: 50000, backupBytes
 
 const state = {
   chats: [], activeId: null, comparisons: [], model: "", language: "es",
-  systemPrompt: "", maxTokens: 2048, controller: null, busy: false,
+  systemPrompt: "", maxTokens: 2048, controller: null, busy: false, importPending: false,
   attachments: [], recognition: null, keyStoragePending: false
 };
 
@@ -304,11 +304,11 @@ function updateComparisonControls() {
   $("question").textContent = pair
     ? "Pregunta: " + pair.question
     : "Envía una pregunta a Gemini para empezar.";
-  const noPair = state.busy || !pair;
+  const noPair = state.busy || state.importPending || !pair;
   const noComparison = noPair || !$("chatgptAnswer").value.trim();
   $("copyQuestion").disabled = $("copyGemini").disabled = noPair;
   $("saveComparison").disabled = $("analyzeComparison").disabled = noComparison;
-  $("copyAnalysis").disabled = state.busy || !$("comparisonAnalysis").textContent.trim();
+  $("copyAnalysis").disabled = state.busy || state.importPending || !$("comparisonAnalysis").textContent.trim();
 }
 
 function clearComparisonDraft() {
@@ -319,7 +319,7 @@ function clearComparisonDraft() {
 }
 
 function syncBusyControls() {
-  const disabled = state.busy;
+  const disabled = state.busy || state.importPending;
   [
     "newChat", "renameChat", "deleteChat", "clearChat", "exportChat", "backup", "import",
     "deleteAll", "clearComparison", "toggleKey", "loadModels", "testApi", "testGeneration",
@@ -333,7 +333,7 @@ function syncBusyControls() {
   syncKeyStorageControls();
   $("model").disabled = disabled || !state.model;
   $("sessions").disabled = disabled || !state.chats.length;
-  $("stop").disabled = !disabled;
+  $("stop").disabled = !state.busy;
   updateComparisonControls();
 
   document.querySelectorAll("[data-prompt], #comparisons button").forEach((control) => {
@@ -1107,7 +1107,7 @@ function mergeImportedChats(existingChats, importedChats, selectedId) {
 }
 
 async function importBackup(file) {
-  if (!file || state.busy) return;
+  if (!file || state.busy || state.importPending) return;
   if (file.size > LIMITS.backupBytes) {
     setStatus("La copia supera 5 MB. Divide el archivo antes de importarlo.");
     $("importFile").value = "";
@@ -1124,57 +1124,72 @@ async function importBackup(file) {
       .map(normalizeChat)
       .filter(Boolean)
       .slice(0, LIMITS.chats);
+    if (!importedChats.length) throw new Error("No se encontraron conversaciones válidas.");
+    if (!confirm("Se importarán " + importedChats.length + " conversaciones. Se combinarán con las que ya tienes. ¿Continuar?")) return;
 
-    if (!importedChats.length) {
-      throw new Error("No se encontraron conversaciones válidas.");
-    }
-
-    if (!confirm("Se importarán " + importedChats.length + " conversaciones. Se combinarán con las que ya tienes. ¿Continuar?")) {
-      return;
-    }
-
-    state.chats = mergeImportedChats(state.chats, importedChats, importedChats[0].id);
-
+    const chats = mergeImportedChats(state.chats, importedChats, importedChats[0].id);
     const comparisonsById = new Map(state.comparisons.map((item) => [item.id, item]));
-    data.comparisons
-      .filter(isComparison)
-      .slice(0, 1000)
-      .forEach((item) => {
-        if (state.chats.some((chat) => chat.id === item.chatId)) {
-          comparisonsById.set(item.id, {
-            id: item.id.slice(0, 100),
-            chatId: item.chatId.slice(0, 100),
-            question: item.question.slice(0, LIMITS.messageChars),
-            chatgpt: item.chatgpt.slice(0, LIMITS.messageChars),
-            gemini: item.gemini.slice(0, LIMITS.messageChars),
-            analysis: typeof item.analysis === "string" ? item.analysis.slice(0, LIMITS.messageChars) : "",
-            date: Number.isFinite(item.date) ? item.date : Date.now()
-          });
-        }
-      });
+    data.comparisons.filter(isComparison).slice(0, 1000).forEach((item) => {
+      if (chats.some((chat) => chat.id === item.chatId)) {
+        comparisonsById.set(item.id, {
+          id: item.id.slice(0, 100),
+          chatId: item.chatId.slice(0, 100),
+          question: item.question.slice(0, LIMITS.messageChars),
+          chatgpt: item.chatgpt.slice(0, LIMITS.messageChars),
+          gemini: item.gemini.slice(0, LIMITS.messageChars),
+          analysis: typeof item.analysis === "string" ? item.analysis.slice(0, LIMITS.messageChars) : "",
+          date: Number.isFinite(item.date) ? item.date : Date.now()
+        });
+      }
+    });
 
-    state.comparisons = Array.from(comparisonsById.values()).slice(-1000);
+    const comparisons = Array.from(comparisonsById.values()).slice(-1000);
     const settings = data.settings && typeof data.settings === "object" ? data.settings : {};
-    if (typeof settings.model === "string") state.model = settings.model.slice(0, 200);
-    if (LANGUAGES.includes(settings.language)) state.language = settings.language;
-    if (typeof settings.systemPrompt === "string") state.systemPrompt = settings.systemPrompt.slice(0, 4000);
-    if (TOKEN_LIMITS.includes(Number(settings.maxTokens))) {
-      state.maxTokens = Number(settings.maxTokens);
-    }
+    const model = typeof settings.model === "string" ? settings.model.slice(0, 200) : state.model;
+    const language = LANGUAGES.includes(settings.language) ? settings.language : state.language;
+    const systemPrompt = typeof settings.systemPrompt === "string" ? settings.systemPrompt.slice(0, 4000) : state.systemPrompt;
+    const maxTokens = TOKEN_LIMITS.includes(Number(settings.maxTokens)) ? Number(settings.maxTokens) : state.maxTokens;
+    const activeId = importedChats[0].id;
+    const snapshot = {
+      iaChats: chats.slice(0, LIMITS.chats),
+      iaActive: activeId,
+      iaComparisons: comparisons,
+      iaModel: model,
+      iaLanguage: language,
+      iaSystemPrompt: systemPrompt,
+      iaMaxTokens: maxTokens
+    };
 
-    state.activeId = importedChats[0].id;
+    state.importPending = true;
+    syncBusyControls();
+    await new Promise((resolve, reject) => {
+      chrome.storage.local.set(snapshot, () => {
+        const error = chrome.runtime.lastError;
+        if (error) reject(new Error(error.message));
+        else resolve();
+      });
+    });
+
+    state.chats = chats;
+    state.comparisons = comparisons;
+    state.activeId = activeId;
+    state.model = model;
+    state.language = language;
+    state.systemPrompt = systemPrompt;
+    state.maxTokens = maxTokens;
     clearComparisonDraft();
-    $("model").value = state.model;
+    $("model").value = model;
     renderSettings();
     renderAll();
-    saveState(true, () => setStatus("Copia importada. La clave API no se importa."));
+    setStatus("Copia importada. La clave API no se importa.");
   } catch (error) {
     setStatus("No se pudo importar la copia: " + error.message);
   } finally {
+    state.importPending = false;
+    syncBusyControls();
     $("importFile").value = "";
   }
 }
-
 function deleteActiveChat() {
   if (state.busy) return;
   const chat = activeChat();
