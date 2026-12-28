@@ -1096,6 +1096,16 @@ function exportBackup() {
   setStatus("Copia exportada. Por seguridad, no incluye tu clave API.");
 }
 
+function mergeImportedChats(existingChats, importedChats, selectedId) {
+  const chatsById = new Map(existingChats.map((chat) => [chat.id, chat]));
+  importedChats.forEach((chat) => chatsById.set(chat.id, chat));
+  const sortedChats = Array.from(chatsById.values()).sort((a, b) => b.updated - a.updated);
+  const selectedChat = chatsById.get(selectedId);
+  const limitedChats = sortedChats.slice(0, LIMITS.chats);
+  if (!selectedChat || limitedChats.some((chat) => chat.id === selectedChat.id)) return limitedChats;
+  return [selectedChat, ...sortedChats.filter((chat) => chat.id !== selectedChat.id).slice(0, LIMITS.chats - 1)];
+}
+
 async function importBackup(file) {
   if (!file || state.busy) return;
   if (file.size > LIMITS.backupBytes) {
@@ -1123,11 +1133,7 @@ async function importBackup(file) {
       return;
     }
 
-    const chatsById = new Map(state.chats.map((chat) => [chat.id, chat]));
-    importedChats.forEach((chat) => chatsById.set(chat.id, chat));
-    state.chats = Array.from(chatsById.values())
-      .sort((a, b) => b.updated - a.updated)
-      .slice(0, LIMITS.chats);
+    state.chats = mergeImportedChats(state.chats, importedChats, importedChats[0].id);
 
     const comparisonsById = new Map(state.comparisons.map((item) => [item.id, item]));
     data.comparisons
