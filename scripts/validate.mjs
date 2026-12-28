@@ -22,6 +22,10 @@ await read("background.js");
 await read("README.md");
 
 if (manifest) {
+  const visibleVersion = html.match(/<small>([^<]+)<\/small>/)?.[1];
+  if (visibleVersion !== manifest.version) {
+    fail("Visible panel version does not match manifest.json.");
+  }
   if (manifest.manifest_version !== 3) fail("manifest_version must be 3.");
   if (!manifest.permissions?.includes("storage")) fail("Missing storage permission.");
   if (!manifest.permissions?.includes("sidePanel")) fail("Missing sidePanel permission.");
