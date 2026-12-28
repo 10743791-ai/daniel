@@ -7,7 +7,7 @@ Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utili
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar. La búsqueda admite varias palabras y revisa títulos, mensajes y notas; al seleccionar un resultado se recupera la conversación guardada.
 - Notas de contexto independientes por conversación (hasta 4.000 caracteres), guardadas localmente e incluidas en las consultas normales y con búsqueda web.
-- Historial local y contexto limitado a los últimos 40 mensajes.
+- Historial local de hasta 150 turnos por conversación (hasta 300 mensajes usuario/Gemini); cada consulta normal envía hasta 40 mensajes de contexto y la búsqueda web hasta 20.
 - Regenerar solo la última respuesta (evita mostrar acciones de regeneración engañosas en mensajes anteriores), detener consultas y límite de espera de dos minutos.
 - Estados de envío sincronizados con la interfaz, controles desactivados durante una consulta y mejoras de accesibilidad/lectura.
 - Copiar mensajes, exportar chats a Markdown y guardar comparaciones ChatGPT/Gemini.
@@ -81,9 +81,10 @@ ChatGPT se abre en una pestaña independiente. La extensión no lee ni controla 
 
 ## Copias de seguridad
 - **Exportar chat** descarga la conversación actual en Markdown.
-- **Exportar todo** guarda conversaciones y comparaciones en JSON.
-- **Importar JSON** combina conversaciones existentes con la copia seleccionada.
-- La clave API nunca se incluye en los archivos de copia.
+- **Exportar todo** guarda conversaciones y comparaciones en JSON usando una lista explícita de campos permitidos.
+- **Importar JSON** combina conversaciones existentes con la copia seleccionada; el archivo debe medir como máximo 5 MB y tener la estructura esperada.
+- Las copias no incluyen `geminiApiKey`, `geminiApiKeyVault` ni otros campos de claves, adjuntos o cargas binarias. La importación rechaza campos sospechosos (incluidos datos de adjuntos y claves de prototipo) antes de normalizar los chats.
+- Los bytes de imágenes, PDF, audio y vídeo no se guardan ni exportan; los textos extraídos de archivos de texto se agregan al mensaje y pueden quedar incluidos en la copia como texto.
 
 ## Límites y seguridad
 - Esta extensión no incluye la API de OpenAI ni usa tu suscripción de ChatGPT como API.
