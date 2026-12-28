@@ -28,17 +28,33 @@ jobs:
       - name: Validate extension structure
         run: node scripts/validate.mjs
 
-      - name: Package extension
-        if: github.event_name != 'pull_request'
+      - name: Prepare Edge installation guide
         run: |
-          zip -j ia-doble-edge-extension.zip \
-            manifest.json background.js panel.html panel.css panel.js README.md
+          cat > INSTALAR-EDGE.txt <<'EOF'
+          IA DOBLE - INSTALACION EN MICROSOFT EDGE
+
+          1. Extrae el archivo ZIP en una carpeta de tu PC.
+          2. Abre edge://extensions
+          3. Activa "Modo de desarrollador".
+          4. Pulsa "Cargar descomprimida".
+          5. Selecciona la carpeta extraida que contiene manifest.json.
+          6. Abre el panel lateral de IA Doble desde el icono de Extensiones.
+
+          Configura tus claves API dentro de la extension despues de instalarla.
+          Este ZIP no contiene claves API personales.
+          EOF
+
+      - name: Package extension
+        run: |
+          mkdir -p ia-doble-edge-extension
+          cp manifest.json background.js panel.html panel.css panel.js README.md INSTALAR-EDGE.txt ia-doble-edge-extension/
+          cd ia-doble-edge-extension
+          zip -r ../ia-doble-edge-extension.zip .
 
       - name: Upload installable ZIP
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: ia-doble-edge-extension
           path: ia-doble-edge-extension.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
