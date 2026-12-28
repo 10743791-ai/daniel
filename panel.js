@@ -1114,6 +1114,8 @@ async function importBackup(file) {
     return;
   }
 
+  state.importPending = true;
+  syncBusyControls();
   try {
     const data = JSON.parse(await file.text());
     if (!data || !Array.isArray(data.chats) || !Array.isArray(data.comparisons)) {
@@ -1160,8 +1162,6 @@ async function importBackup(file) {
       iaMaxTokens: maxTokens
     };
 
-    state.importPending = true;
-    syncBusyControls();
     await new Promise((resolve, reject) => {
       chrome.storage.local.set(snapshot, () => {
         const error = chrome.runtime.lastError;
