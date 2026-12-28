@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-  <div><div class="brand">✦ IA Doble <small>1.3.2</small></div><div class="muted">Gemini + ChatGPT</div></div>
+  <div><div class="brand">✦ IA Doble <small>1.4.0</small></div><div class="muted">Gemini + ChatGPT</div></div>
   <button id="openChatGPT" class="secondary">↗ ChatGPT</button>
 </header>
 <section class="card settings">
@@ -22,6 +22,15 @@
 <label for="systemPrompt">Instrucciones personalizadas</label><textarea id="systemPrompt" rows="2" placeholder="Ej.: explica paso a paso y con palabras sencillas."></textarea>
 <label for="maxTokens">Máximo de tokens</label><select id="maxTokens"><option value="1024">1.024 · breve</option><option value="2048" selected>2.048 · equilibrado</option><option value="4096">4.096 · largo</option><option value="8192">8.192 · muy largo</option></select>
 <p class="hint">La clave se guarda en este perfil de Edge y se envía a Google para las consultas. No la pegues en GitHub ni la compartas. Validar clave consulta modelos; Probar respuesta real envía una solicitud pequeña.</p>
+<hr>
+<h2>Voz realista con ElevenLabs</h2>
+<label for="elevenLabsApiKey">Clave API de ElevenLabs</label>
+<div class="line"><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="Pega tu clave API de ElevenLabs"></div>
+<div class="line"><button id="saveElevenKey" class="secondary">Guardar clave</button><button id="forgetElevenKey" class="danger">Borrar clave</button></div>
+<label for="elevenVoice">Voz de ElevenLabs</label>
+<select id="elevenVoice"><option value="">Usar voz del navegador</option></select>
+<button id="loadElevenVoices" class="secondary">↻ Cargar voces</button>
+<p class="hint">ElevenLabs requiere una clave y consume cuota/créditos de tu cuenta. Si no configuras una voz, se usa la lectura integrada de Edge. La clave permanece en este navegador y no se incluye en copias ni en GitHub.</p>
 </details></section>
 <section class="chat-tools">
 <input id="searchChats" type="search" placeholder="Buscar título, mensajes o notas..." title="Busca palabras en títulos, mensajes y notas de contexto; selecciona un resultado para recuperar ese chat.">
@@ -50,7 +59,7 @@
 <div class="composer-foot">
 <div class="line voice-tools">
 <button id="voiceDictation" class="secondary small" type="button">🎤 Dictar</button>
-<button id="stopSpeech" class="secondary small" type="button">■ Detener voz</button>
+<button id="stopSpeech" class="secondary small" type="button">■ Detener voz</button><button id="downloadSpeech" class="secondary small" type="button">↓ Descargar audio</button>
 </div>
 <div class="composer-foot-bottom">
 <span class="hint">Enter: enviar · Shift+Enter: salto de línea</span>

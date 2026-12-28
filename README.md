@@ -2,7 +2,20 @@
 
 Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utiliza búsqueda web y archivos adjuntos, dicta preguntas por voz y compara manualmente las respuestas con ChatGPT.
 
-## Funciones de la versión 1.3.2
+## Descargar e instalar en Microsoft Edge
+
+El ZIP instalable se genera automáticamente en GitHub Actions, también para ejecuciones de Pull Request:
+
+1. Abre la pestaña **Actions** del repositorio.
+2. Entra en la ejecución más reciente de **Validate and package IA Doble**.
+3. En **Artifacts**, descarga `ia-doble-edge-extension`.
+4. Extrae el ZIP en una carpeta.
+5. Abre `edge://extensions`, activa **Modo de desarrollador** y pulsa **Cargar descomprimida**.
+6. Selecciona la carpeta extraída que contiene `manifest.json`.
+
+El ZIP incluye `INSTALAR-EDGE.txt`. No incluye claves API; configúralas dentro de la extensión después de instalarla.
+
+## Funciones de la versión 1.4.0
 - Chat con Gemini Developer API mediante una clave de Google AI Studio.
 - Descubrimiento paginado de modelos que anuncian el método \`generateContent\`.
 - Varias conversaciones locales: crear, buscar, cambiar, renombrar, vaciar y eliminar. La búsqueda admite varias palabras y revisa títulos, mensajes y notas; al seleccionar un resultado se recupera la conversación guardada.
@@ -17,6 +30,7 @@ Extensión lateral para Microsoft Edge (Manifest V3). Conversa con Gemini, utili
 - **Búsqueda web con Google Search** a través de Gemini Interactions API, con enlaces de fuentes cuando el servicio los devuelve.
 - **Adjuntar archivos** PDF, imágenes, audio, vídeo y archivos de texto/código en consultas normales de Gemini.
 - **Dictado por voz** para escribir preguntas y lectura en voz alta de las respuestas.
+- **ElevenLabs opcional**: guardar una clave API local, cargar y seleccionar voces, generar lectura realista, reproducir y descargar audio MP3. Si no se configura, continúa disponible la voz integrada del navegador.
 - El atajo Enter respeta la composición IME y evita enviar texto antes de que el usuario confirme caracteres; Shift+Enter conserva el salto de línea.
 - Validaciones automáticas con GitHub Actions y generación de ZIP instalable.
 
@@ -64,6 +78,15 @@ Límites de esta versión:
 - **Detener voz** interrumpe la lectura en curso.
 - El reconocimiento de voz no está disponible en todos los navegadores y, según el servicio de reconocimiento elegido por el navegador, el audio puede procesarse remotamente. La lectura en voz alta suele tener mayor compatibilidad.
 
+## Voz con ElevenLabs
+1. Obtén una clave API desde tu cuenta de [ElevenLabs](https://elevenlabs.io/app/settings/api-keys).
+2. Abre **Ajustes y conexión**, pega la clave en la sección **Voz realista con ElevenLabs** y pulsa **Guardar clave**.
+3. Pulsa **Cargar voces** y selecciona una voz.
+4. En cualquier respuesta de Gemini pulsa **Leer**. La extensión generará y reproducirá el audio con ElevenLabs.
+5. Usa **Descargar audio** para guardar el último MP3 generado o **Detener voz** para parar la reproducción.
+
+La clave se almacena en `chrome.storage.local` del perfil de Edge, no se incluye en el repositorio ni en las copias de seguridad. Las solicitudes se envían directamente desde el navegador a la API de ElevenLabs. La generación consume el plan, cuota o créditos disponibles en tu cuenta: no es ilimitada ni se garantiza que sea gratuita. Si no hay clave o voz seleccionada, se usa la voz del navegador. No se ha probado con una cuenta ni una clave real del usuario.
+
 ## Notas de contexto por conversación
 - Abre **Notas de contexto de esta conversación** debajo de los controles del chat.
 - Escribe datos de proyecto o preferencias relevantes para ese chat y sal del campo para guardar.
@@ -98,4 +121,4 @@ ChatGPT se abre en una pestaña independiente. La extensión no lee ni controla 
 - [Google Search grounding / Interactions API](https://ai.google.dev/gemini-api/docs/google-search)
 - [API de Files y multimedia](https://ai.google.dev/gemini-api/docs/files)
 - [Comprensión de audio](https://ai.google.dev/gemini-api/docs/audio)
-- [API Web de Voz](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
+- [API Web de Voz](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)\n- [Documentación oficial de ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech)

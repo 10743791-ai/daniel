@@ -3,14 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEYS = [
   "iaChats", "iaActive", "iaComparisons", "iaModel", "iaLanguage",
-  "iaSystemPrompt", "iaMaxTokens", "geminiApiKey", "geminiHistory"
+  "iaSystemPrompt", "iaMaxTokens", "geminiApiKey", "geminiHistory", "elevenLabsApiKey", "elevenLabsVoiceId"
 ];
 const LIMITS = { chats: 250, turnsPerChat: 150, messageChars: 50000, backupBytes: 5 * 1024 * 1024 };
 
 const state = {
   chats: [], activeId: null, comparisons: [], model: "", language: "es",
   systemPrompt: "", maxTokens: 2048, controller: null, busy: false,
-  attachments: [], recognition: null
+  attachments: [], recognition: null, speechAudio: null, speechObjectUrl: null, speechController: null, elevenVoiceId: ""
 };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -764,12 +764,122 @@ async function generateWithGoogleSearch(chat, question, instructions, controller
   return parsed;
 }
 
+function releaseSpeechAudio() {
+  if (state.speechAudio) {
+    state.speechAudio.pause();
+    state.speechAudio.src = "";
+    state.speechAudio = null;
+  }
+  if (state.speechObjectUrl) {
+    URL.revokeObjectURL(state.speechObjectUrl);
+    state.speechObjectUrl = null;
+  }
+}
+
+async function loadElevenLabsVoices() {
+  const key = $("elevenLabsApiKey").value.trim();
+  if (!key) {
+    setStatus("Pega primero tu clave API de ElevenLabs.");
+    return;
+  }
+  $("loadElevenVoices").disabled = true;
+  setStatus("Cargando voces disponibles de ElevenLabs...");
+  try {
+    const response = await fetch("https://api.elevenlabs.io/v1/voices", {
+      headers: { "xi-api-key": key, "Accept": "application/json" }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.detail?.message || data?.detail || ("Error HTTP " + response.status));
+    const voices = Array.isArray(data.voices) ? data.voices : [];
+    if (!voices.length) throw new Error("La cuenta no devolvió voces disponibles.");
+    const select = $("elevenVoice");
+    select.replaceChildren(new Option("Selecciona una voz", ""));
+    voices.forEach((voice) => {
+      if (voice && typeof voice.voice_id === "string" && typeof voice.name === "string") {
+        select.add(new Option(voice.name, voice.voice_id));
+      }
+    });
+    const saved = voices.some((voice) => voice.voice_id === state.elevenVoiceId);
+    if (saved) select.value = state.elevenVoiceId;
+    else if (select.options.length > 1) {
+      select.selectedIndex = 1;
+      state.elevenVoiceId = select.value;
+      chrome.storage.local.set({ elevenLabsVoiceId: state.elevenVoiceId });
+    }
+    setStatus(voices.length + " voces cargadas desde ElevenLabs.");
+  } catch (error) {
+    setStatus("No se pudieron cargar las voces: " + error.message);
+  } finally {
+    $("loadElevenVoices").disabled = false;
+  }
+}
+
+async function speakWithElevenLabs(text) {
+  const key = $("elevenLabsApiKey").value.trim();
+  const voiceId = $("elevenVoice").value;
+  if (!key || !voiceId) return false;
+  if (state.speechController) state.speechController.abort();
+  releaseSpeechAudio();
+  const controller = new AbortController();
+  state.speechController = controller;
+  setStatus("Generando voz realista con ElevenLabs...");
+  try {
+    const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" +
+      encodeURIComponent(voiceId), {
+      method: "POST",
+      headers: {
+        "xi-api-key": key,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg"
+      },
+      body: JSON.stringify({
+        text: String(text).slice(0, 12000),
+        model_id: "eleven_multilingual_v2",
+        voice_settings: { stability: 0.5, similarity_boost: 0.75 }
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      let detail = "Error HTTP " + response.status;
+      try {
+        const data = await response.json();
+        detail = data?.detail?.message || data?.detail || detail;
+      } catch { /* respuesta no JSON */ }
+      throw new Error(String(detail));
+    }
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("ElevenLabs devolvió un audio vacío.");
+    state.speechObjectUrl = URL.createObjectURL(blob);
+    const audio = new Audio(state.speechObjectUrl);
+    state.speechAudio = audio;
+    audio.onended = () => {
+      if (state.speechAudio === audio) state.speechAudio = null;
+      setStatus("Lectura de ElevenLabs terminada. Puedes descargar el último audio.");
+    };
+    audio.onerror = () => setStatus("No se pudo reproducir el audio generado.");
+    await audio.play();
+    setStatus("Reproduciendo voz de ElevenLabs...");
+    return true;
+  } catch (error) {
+    if (error.name === "AbortError") return true;
+    setStatus("ElevenLabs no pudo generar el audio: " + error.message);
+    return true;
+  } finally {
+    if (state.speechController === controller) state.speechController = null;
+  }
+}
+
 function speakText(text) {
+  if ($("elevenLabsApiKey").value.trim() && $("elevenVoice").value) {
+    speakWithElevenLabs(text);
+    return;
+  }
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
     setStatus("La lectura en voz alta no está disponible en este navegador.");
     return;
   }
   window.speechSynthesis.cancel();
+  releaseSpeechAudio();
   const utterance = new SpeechSynthesisUtterance(text);
   const preferredLanguage = state.language === "en" ? "en-US" : "es-ES";
   const preferredPrefix = state.language === "en" ? "en" : "es";
@@ -778,13 +888,27 @@ function speakText(text) {
   utterance.lang = availableVoice?.lang || preferredLanguage;
   if (availableVoice) utterance.voice = availableVoice;
   utterance.rate = 1;
-  utterance.onerror = () => setStatus("No se pudo reproducir la voz.");
+  utterance.onerror = () => setStatus("No se pudo reproducir la voz del navegador.");
   window.speechSynthesis.speak(utterance);
-  setStatus("Leyendo la respuesta en voz alta...");
+  setStatus("Leyendo con la voz del navegador. Configura ElevenLabs para usar voces realistas.");
+}
+
+function downloadSpeechAudio() {
+  if (!state.speechObjectUrl) {
+    setStatus("Primero genera un audio con ElevenLabs.");
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = state.speechObjectUrl;
+  link.download = "respuesta-elevenlabs.mp3";
+  link.click();
+  setStatus("Descarga del audio iniciada.");
 }
 
 function stopSpeech() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (state.speechController) state.speechController.abort();
+  releaseSpeechAudio();
   setStatus("Lectura en voz alta detenida.");
 }
 
@@ -1408,6 +1532,25 @@ $("fileInput").addEventListener("change", () => {
     setStatus(accepted.length + " archivo(s) listos para la próxima consulta.");
   }
 });
+$("saveElevenKey").addEventListener("click", () => {
+  const key = $("elevenLabsApiKey").value.trim();
+  if (!key) { setStatus("Pega una clave API de ElevenLabs antes de guardarla."); return; }
+  chrome.storage.local.set({ elevenLabsApiKey: key }, () => {
+    const error = chrome.runtime.lastError;
+    setStatus(error ? "No se pudo guardar la clave de ElevenLabs: " + error.message : "Clave de ElevenLabs guardada localmente en Edge.");
+  });
+});
+$("forgetElevenKey").addEventListener("click", () => {
+  if (!confirm("¿Borrar la clave API de ElevenLabs guardada en este perfil de Edge?")) return;
+  $("elevenLabsApiKey").value = "";
+  chrome.storage.local.remove("elevenLabsApiKey", () => setStatus("Clave de ElevenLabs borrada."));
+});
+$("loadElevenVoices").addEventListener("click", loadElevenLabsVoices);
+$("elevenVoice").addEventListener("change", () => {
+  state.elevenVoiceId = $("elevenVoice").value;
+  chrome.storage.local.set({ elevenLabsVoiceId: state.elevenVoiceId });
+});
+$("downloadSpeech").addEventListener("click", downloadSpeechAudio);
 $("voiceDictation").addEventListener("click", toggleVoiceDictation);
 $("stopSpeech").addEventListener("click", stopSpeech);
 window.addEventListener("pagehide", () => {
@@ -1502,6 +1645,9 @@ chrome.storage.local.get(STORAGE_KEYS, (data) => {
   }
 
   if (data.geminiApiKey) $("apiKey").value = data.geminiApiKey;
+  if (data.elevenLabsApiKey) $("elevenLabsApiKey").value = data.elevenLabsApiKey;
+  state.elevenVoiceId = typeof data.elevenLabsVoiceId === "string" ? data.elevenLabsVoiceId : "";
+  if (state.elevenVoiceId) $("elevenVoice").add(new Option("Voz guardada (" + state.elevenVoiceId + ")", state.elevenVoiceId));
 
   state.chats = Array.isArray(data.iaChats)
     ? data.iaChats.map(normalizeChat).filter(Boolean)

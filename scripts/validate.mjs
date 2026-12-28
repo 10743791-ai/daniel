@@ -22,9 +22,16 @@ await read("background.js");
 await read("README.md");
 
 if (manifest) {
+  const visibleVersion = html.match(/<small>([^<]+)<\/small>/)?.[1];
+  if (visibleVersion !== manifest.version) {
+    fail("Visible panel version does not match manifest.json.");
+  }
   if (manifest.manifest_version !== 3) fail("manifest_version must be 3.");
   if (!manifest.permissions?.includes("storage")) fail("Missing storage permission.");
   if (!manifest.permissions?.includes("sidePanel")) fail("Missing sidePanel permission.");
+  if (!manifest.host_permissions?.some((entry) => entry.includes("api.elevenlabs.io"))) {
+    fail("Missing ElevenLabs API host permission.");
+  }
   if (!manifest.host_permissions?.some((entry) => entry.includes("generativelanguage.googleapis.com"))) {
     fail("Missing Gemini API host permission.");
   }
@@ -49,7 +56,8 @@ if (!js.includes("supportedGenerationMethods")) fail("Model capability filtering
 if (!js.includes('type: "google_search"')) fail("Google Search integration is missing.");
 if (!js.includes("inlineData")) fail("Inline file attachment support is missing.");
 if (!js.includes("SpeechRecognition") || !js.includes("speechSynthesis")) fail("Browser voice controls are missing.");
-for (const id of ["webSearch", "fileInput", "attachmentList", "attachFiles", "voiceDictation", "stopSpeech"]) {
+if (!js.includes("api.elevenlabs.io/v1/text-to-speech/") || !js.includes('"xi-api-key"')) fail("ElevenLabs text-to-speech integration is missing.");
+for (const id of ["webSearch", "fileInput", "attachmentList", "attachFiles", "voiceDictation", "stopSpeech", "elevenLabsApiKey", "elevenVoice", "saveElevenKey", "forgetElevenKey", "loadElevenVoices", "downloadSpeech"]) {
   if (!uniqueIds.has(id)) fail('Missing new feature control: "' + id + '".');
 }
 if (js.includes("?key=")) fail("Do not put the API key in the URL query string.");
